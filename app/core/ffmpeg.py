@@ -93,6 +93,54 @@ def _candidates(name: str, user_path: str | None = None) -> list[Path]:
 
 
 
+def vaapi_device() -> str:
+    """返回可用的 Linux VAAPI 渲染节点（如 /dev/dri/renderD128），不存在则返回空串。"""
+    env_dev = os.environ.get("XIAOWAN_VAAPI_DEVICE", "").strip()
+    if env_dev:
+        return env_dev
+    dri = Path("/dev/dri")
+    if dri.is_dir():
+        renders = sorted(dri.glob("renderD*"))
+        if renders:
+            return str(renders[0])
+    return ""
+
+
+def _hw_probe_cmd(ffmpeg_bin: str, encoder: str, extra: list[str] | None) -> tuple[list[str], str | None]:
+    """构造硬件编码器 3 帧试编命令；环境明显缺失设备时返回前置错误原因。"""
+    extra_list = list(extra or [])
+    is_10bit = "yuv420p10le" in extra_list
+    pre_args: list[str] = []
+    vf_args: list[str] = []
+
+    if encoder.endswith("_vaapi"):
+        dev = vaapi_device()
+        if not dev:
+            return [], "未检测到 /dev/dri 渲染节点（Docker 请挂载 --device /dev/dri:/dev/dri）"
+        pre_args = ["-vaapi_device", dev]
+        # VAAPI 需通过 hwupload 传硬件帧，不可直接给软件 -pix_fmt yuv420p10le
+        extra_list = [x for x in extra_list if x != "-pix_fmt" and x != "yuv420p10le"]
+        vf_args = ["-vf", f"format={'p010' if is_10bit else 'nv12'},hwupload"]
+    elif encoder.endswith("_qsv") and not is_windows() and not is_macos():
+        dev = vaapi_device()
+        if not dev:
+            return [], "未检测到 /dev/dri 渲染节点（Docker 请挂载 --device /dev/dri:/dev/dri）"
+        pre_args = ["-init_hw_device", f"qsv=hw:hw,child_device={dev}", "-filter_hw_device", "hw"]
+        extra_list = [x for x in extra_list if x != "-pix_fmt" and x != "yuv420p10le"]
+        vf_args = ["-vf", f"format={'p010le' if is_10bit else 'nv12'},hwupload=extra_hw_frames=64,format=qsv"]
+
+    cmd = [
+        ffmpeg_bin, "-hide_banner", "-loglevel", "error", "-nostdin",
+        *pre_args,
+        "-f", "lavfi", "-i", "testsrc2=s=256x144:r=25",
+        "-frames:v", "3", "-an",
+        *vf_args,
+        "-c:v", encoder, *extra_list,
+        "-f", "null", "-",
+    ]
+    return cmd, None
+
+
 def _probe_failure_reason(stderr: str) -> str:
     """从试编 stderr 里提取用户能看懂的失败原因。
 
@@ -296,27 +344,27 @@ class FFmpegEnv:
         ok = False
         reason = ""
         if self.encoder_available(encoder):
-            try:
-                res = subprocess.run(
-                    [self.ffmpeg or "ffmpeg", "-hide_banner", "-loglevel", "error",
-                     # 256x144：AMF 硬件编码器有最小分辨率限制（实测 192x108 会
-                     # Init 失败 error 5，256x144 起正常），探测统一用这个尺寸
-                     "-nostdin", "-f", "lavfi", "-i", "testsrc2=s=256x144:r=25",
-                     "-frames:v", "3", "-an", "-c:v", encoder, *(extra or []),
-                     "-f", "null", "-"],
-                    capture_output=True, timeout=12,
-                    creationflags=CREATE_NO_WINDOW,
-                )
-                stderr = (res.stderr or b"").decode("utf-8", "replace")
-                # 不能用「stderr 非空」判失败：SVT-AV1 成功时也会打一大段
-                # Svt[info] 横幅（实测），那会把好编码器误判成不可用
-                ok = res.returncode == 0 and not _looks_failed(stderr)
-                if not ok:
-                    # 失败原因要留给用户看（如 NVENC 的驱动版本要求），
-                    # 否则界面只会说"不可用"，用户不知道该怎么办
-                    reason = _probe_failure_reason(stderr) or ""
-            except Exception:
+            cmd, pre_err = _hw_probe_cmd(self.ffmpeg or "ffmpeg", encoder, extra)
+            if pre_err:
                 ok = False
+                reason = pre_err
+            else:
+                try:
+                    res = subprocess.run(
+                        cmd,
+                        capture_output=True, timeout=12,
+                        creationflags=CREATE_NO_WINDOW,
+                    )
+                    stderr = (res.stderr or b"").decode("utf-8", "replace")
+                    # 不能用「stderr 非空」判失败：SVT-AV1 成功时也会打一大段
+                    # Svt[info] 横幅（实测），那会把好编码器误判成不可用
+                    ok = res.returncode == 0 and not _looks_failed(stderr)
+                    if not ok:
+                        # 失败原因要留给用户看（如 NVENC 的驱动版本要求），
+                        # 否则界面只会说"不可用"，用户不知道该怎么办
+                        reason = _probe_failure_reason(stderr) or ""
+                except Exception:
+                    ok = False
         self._usable[key] = ok
         # 原因按**完整 key** 存：带附加参数的那次探测（如 10 位色深）不能把
         # 8 位那次的原因（如「驱动过旧」）覆盖掉，两者是两回事

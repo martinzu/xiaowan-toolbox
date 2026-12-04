@@ -166,6 +166,10 @@ def _quality_args(codec: str, crf: float) -> list[str]:
         return ["-rc", "vbr", "-cq", f"{cq:g}", "-b:v", "0"]
     if codec.endswith("_qsv"):
         return ["-global_quality", f"{crf:g}"]
+    if codec.endswith("_vaapi"):
+        max_q = 255 if codec == "av1_vaapi" else 51
+        q = int(round(min(max(crf, 1.0), float(max_q))))
+        return ["-rc_mode", "CQP", "-qp", str(q)]
     if codec.endswith("_amf"):
         q = int(round(min(max(crf, 2.0), 51.0)))
         return ["-rc", "cqp", "-qp_i", str(q), "-qp_p", str(q)]
@@ -243,8 +247,8 @@ def _speed_args(codec: str, preset: str) -> list[str]:
             "slow", "slower", "veryslow", "medium") else ["-allow_sw", "1"]
     if codec.endswith("_nvenc"):
         return ["-preset", _NVENC_PRESET.get(preset, "p4")]
-    if codec.endswith("_qsv"):
-        return []                       # QSV 不接受 -preset
+    if codec.endswith("_qsv") or codec.endswith("_vaapi"):
+        return []                       # QSV / VAAPI 不接受 -preset
     if codec.endswith("_amf"):
         return ["-quality", _AMF_QUALITY.get(preset, "balanced")]
     return ["-preset", preset]
@@ -380,7 +384,7 @@ def build_compress_steps(
             v_args += ["-b:v", f"{video_kbps}k", "-maxrate", f"{int(video_kbps * 1.5)}k",
                        "-bufsize", f"{video_kbps * 2}k"]
 
-        if s.pix_fmt:
+        if s.pix_fmt and not codec.endswith("_vaapi") and not (codec.endswith("_qsv") and not _is_windows()):
             v_args += ["-pix_fmt", s.pix_fmt]
         if codec in _HEVC_ENCODERS and s.container in _HEVC_TAG_CONTAINERS:
             v_args += ["-tag:v", "hvc1"]  # 否则 macOS / Safari 不认
@@ -392,6 +396,21 @@ def build_compress_steps(
         filters.append(sc)
     if s.fps:
         filters.append(f"fps={s.fps}")   # s.fps 已是 ffmpeg 可用的字符串
+
+    # Linux Intel / AMD VAAPI 与 QSV 需要硬件设备上下文 + hwupload 上传帧
+    hw_pre_args: list[str] = []
+    if not copy_video:
+        is_10bit = s.pix_fmt == "yuv420p10le"
+        if codec.endswith("_vaapi"):
+            from .ffmpeg import vaapi_device
+            dev = vaapi_device() or "/dev/dri/renderD128"
+            hw_pre_args = ["-vaapi_device", dev]
+            filters.append(f"format={'p010' if is_10bit else 'nv12'},hwupload")
+        elif codec.endswith("_qsv") and not _is_windows() and not _is_macos():
+            from .ffmpeg import vaapi_device
+            dev = vaapi_device() or "/dev/dri/renderD128"
+            hw_pre_args = ["-init_hw_device", f"qsv=hw:hw,child_device={dev}", "-filter_hw_device", "hw"]
+            filters.append(f"format={'p010le' if is_10bit else 'nv12'},hwupload=extra_hw_frames=64,format=qsv")
 
     # --- 音频 ---
     a_args: list[str] = []
@@ -424,7 +443,7 @@ def build_compress_steps(
     maps = ["-map", "0:v:0", "-map", "0:a?", "-map_metadata", "0"]
 
     def _out_args(extra: list[str]) -> list[str]:
-        args = _base(env)
+        args = _base(env) + hw_pre_args
         clip_ss, clip_dur = clip if clip else (0.0, 0.0)
         if clip_ss > 0:
             # 输入侧 seek：不写 -accurate_seek，让 ffmpeg 直接跳关键帧（快）
@@ -470,6 +489,11 @@ def build_compress_steps(
 def _is_windows() -> bool:
     import sys
     return sys.platform.startswith("win")
+
+
+def _is_macos() -> bool:
+    import sys
+    return sys.platform == "darwin"
 
 
 def _crf_to_qscale(crf: int) -> int:

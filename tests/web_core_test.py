@@ -119,6 +119,26 @@ def main() -> int:
     caps = codec_capabilities(None)
     check("codec_capabilities 返回编码器列表", len(caps["codecs"]) >= 5)
 
+    print("\n[4] Intel Linux VAAPI / QSV 命令构造")
+    from app.core.commands import _quality_args, _speed_args, build_compress_steps
+    from app.core.ffmpeg import FFmpegEnv, _hw_probe_cmd
+    from app.core.presets import VideoSettings, _HW_TABLE, HW_H264, HW_H265, HW_AV1
+
+    check("Linux 候选含 QSV 与 VAAPI", "h264_qsv" in _HW_TABLE[HW_H264]["linux"] and "h264_vaapi" in _HW_TABLE[HW_H264]["linux"])
+    check("Linux HEVC/AV1 含 QSV 与 VAAPI", "hevc_qsv" in _HW_TABLE[HW_H265]["linux"] and "av1_qsv" in _HW_TABLE[HW_AV1]["linux"])
+    check("VAAPI 质量参数走 -rc_mode CQP -qp", _quality_args("h264_vaapi", 23) == ["-rc_mode", "CQP", "-qp", "23"])
+    check("VAAPI 不传 -preset", _speed_args("h264_vaapi", "medium") == [])
+
+    os.environ["XIAOWAN_VAAPI_DEVICE"] = "/dev/dri/renderD128"
+    va_steps = build_compress_steps(
+        FFmpegEnv(), fake_info.path, MEDIA_DIR / "movies" / "va.mp4",
+        VideoSettings(codec="h264_vaapi", crf=22, preset="medium"), fake_info,
+    )
+    va_cmd = " ".join(va_steps[0].args)
+    check("VAAPI 命令含 -vaapi_device 与 hwupload", "-vaapi_device /dev/dri/renderD128" in va_cmd and "hwupload" in va_cmd and "-preset" not in va_cmd, va_cmd)
+    pcmd, perr = _hw_probe_cmd("ffmpeg", "hevc_vaapi", ["-pix_fmt", "yuv420p10le"])
+    check("VAAPI 10bit 试编自动转 format=p010,hwupload", perr is None and "format=p010,hwupload" in pcmd)
+
     print(f"\n通过 {len(PASS)} 项，失败 {len(FAIL)} 项")
     return 0 if not FAIL else 1
 

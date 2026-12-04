@@ -30,7 +30,105 @@ Windows 上经典视频压缩工具「小丸工具箱」的重制版，**macOS /
 
 </details>
 
-## 下载安装
+## Docker / Web 版（NAS 挂载目录工作台）
+
+本仓库已在原版 `app/core/` 去 Qt 化的基础上重构为 **FastAPI + WebSocket + 零构建原生 Web 前端**，支持单容器部署在 NAS / Linux 服务器上就地处理媒体文件（视频压缩、按目标体积两遍压制、试压、抽取拆分、5.1/7.1 声道下混与多轨合并、封装混流与封面写入、媒体信息查看）。
+
+### 1. 镜像版本说明（`intel` 精简版 vs `total` 全量版）
+
+| 镜像版本 | Dockerfile | 基础系统 | 适用架构 | 硬件加速支持 | 体积特点 |
+| --- | --- | --- | --- | --- | --- |
+| **Intel 核显精简版（推荐）** | `Dockerfile.intel` | Alpine (`python:3.12-alpine`) | `linux/amd64` | **Intel QSV / VAAPI**（内置 `intel-media-driver` + `libvpl`） | 去掉了 Debian 桌面多媒体冗余依赖，本地占用大幅缩减 |
+| **Total 全量通用版** | `Dockerfile` | Debian (`python:3.12-slim-bookworm`) | `linux/amd64`, `linux/arm64` | **NVIDIA NVENC** / VAAPI / 软编 | 兼容 ARM NAS 与 NVIDIA GPU（本地解压约 780~820 MB，Hub 压缩约 215 MB） |
+
+> 💡 两者**所有软件编码器（`libx264` / `libx265` / `libsvtav1` / `libvpx-vp9` / `libopus` / `aac` 等）与 Web 功能完全一致**。如果你使用 x86_64 Intel 处理器 NAS（如群晖 / Unraid / 飞牛 / 威联通），优先使用 **Intel 版**即可。
+
+### 2. 快速部署（Docker Compose / Docker CLI）
+
+#### 方式一：Docker Compose（推荐）
+
+参考仓库内置的 [`docker-compose.yml`](docker-compose.yml)：
+
+```yaml
+services:
+  xiaowan-toolbox:
+    image: mnday/xiaowan-toolbox:intel   # 全量/ARM/N卡用户可改为 mnday/xiaowan-toolbox:latest
+    container_name: xiaowan-toolbox
+    restart: unless-stopped
+    ports:
+      - "8765:8765"
+    environment:
+      - TZ=Asia/Shanghai
+      - XIAOWAN_MEDIA_DIR=/media
+      - XIAOWAN_CONFIG_DIR=/config
+      - LIBVA_DRIVER_NAME=iHD
+    volumes:
+      - ./data/config:/config
+      - /你的NAS媒体目录:/media
+    devices:
+      - /dev/dri:/dev/dri   # 透传 Intel 核显，纯软编或 ARM 机器可删掉这一段
+```
+
+启动后浏览器访问 `http://<你的NAS_IP>:8765`。
+
+#### 方式二：Docker CLI
+
+```bash
+# Intel 核显 NAS（x86_64）
+docker run -d \
+  --name xiaowan-toolbox \
+  --restart unless-stopped \
+  -p 8765:8765 \
+  -e TZ=Asia/Shanghai \
+  -e LIBVA_DRIVER_NAME=iHD \
+  -v /你的配置目录:/config \
+  -v /你的媒体目录:/media \
+  --device /dev/dri:/dev/dri \
+  mnday/xiaowan-toolbox:intel
+
+# 通用 / ARM64 / NVIDIA GPU（total 版）
+docker run -d \
+  --name xiaowan-toolbox \
+  --restart unless-stopped \
+  -p 8765:8765 \
+  -e TZ=Asia/Shanghai \
+  -v /你的配置目录:/config \
+  -v /你的媒体目录:/media \
+  mnday/xiaowan-toolbox:latest
+```
+
+### 3. 自行构建镜像（Buildx）
+
+**Intel 核显精简版（仅 `linux/amd64`，使用 `Dockerfile.intel`）：**
+
+```bash
+cd /Users/martin/Downloads/xiaowan-toolbox && \
+docker buildx build \
+  --builder multiarch \
+  --platform linux/amd64 \
+  --file Dockerfile.intel \
+  --provenance=false \
+  --tag "mnday/xiaowan-toolbox:intel-$(date +%Y%m%d)" \
+  --tag mnday/xiaowan-toolbox:intel \
+  --push .
+```
+
+**Total 全量多架构版（`linux/amd64,linux/arm64`，使用默认 `Dockerfile`）：**
+
+```bash
+cd /Users/martin/Downloads/xiaowan-toolbox && \
+docker buildx build \
+  --builder multiarch \
+  --platform linux/amd64,linux/arm64 \
+  --provenance=false \
+  --tag "mnday/xiaowan-toolbox:$(date +%Y%m%d)" \
+  --tag mnday/xiaowan-toolbox:latest \
+  --push .
+```
+
+---
+
+## 下载安装（桌面客户端）
 
 | 平台 | 怎么装 |
 | --- | --- |

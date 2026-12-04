@@ -15,10 +15,11 @@
 
 ## 2. Docker 与运行环境约定
 
-* **单容器前后端一体**：
-  * `Dockerfile` 基于 `python:3.12-slim-bookworm`，安装系统 `ffmpeg` 与 `tini`，通过 `python /app/web_run.py` 启动。
+* **单容器前后端一体（双 Dockerfile 体系）**：
+  * `Dockerfile`（**Total 全量多架构版**）：基于 `python:3.12-slim-bookworm`，安装系统 `ffmpeg` 与 `tini`，支持 `linux/amd64` + `linux/arm64` 以及 NVIDIA NVENC 硬件加速。
+  * `Dockerfile.intel`（**Intel 核显精简版**）：基于 `python:3.12-alpine`，安装 `ffmpeg`、`intel-media-driver`、`libvpl`、`tini`、`tzdata`，设置 `LIBVA_DRIVER_NAME=iHD`，专注 `linux/amd64` 体积优化与 Intel QSV/VAAPI 硬件加速。
   * **默认以 `root` 启动镜像**：不要引入 `PUID`/`PGID` 或 `gosu` 降权切换逻辑，保持启动链路简单可靠。
-  * 前端为**零构建原生 ES 模块**（`app/web/static/`），不引入 Node.js / npm 构建步骤，保证多架构（`linux/amd64`、`linux/arm64`）镜像构建轻量且无需额外编译工具链。
+  * 前端为**零构建原生 ES 模块**（`app/web/static/`），不引入 Node.js / npm 构建步骤，保证多架构镜像构建轻量且无需额外编译工具链。
 * **持久化与环境变量**：
   * `XIAOWAN_CONFIG_DIR`（容器默认 `/config`）：存放 `config.json` 与自定义预设。
   * `XIAOWAN_MEDIA_DIR`（容器默认 `/media`）：NAS 挂载根目录。
@@ -35,7 +36,7 @@
 
 ## 4. FFmpeg 核心规则（修改前务必守住）
 
-* **硬件编码器必须真机试编**：不能只看 `ffmpeg -encoders` 列表，需走 `FFmpegEnv.encoder_usable()` / `encoder_usable_10bit()` 试编 3 帧验证；SVT-AV1 成功时也会输出 `Svt[info]` 到 stderr，不可把非空 stderr 直接判为失败。
+* **硬件编码器必须真机试编**：不能只看 `ffmpeg -encoders` 列表，需走 `FFmpegEnv.encoder_usable()` / `encoder_usable_10bit()` 试编 3 帧验证；SVT-AV1 成功时也会输出 `Svt[info]` 到 stderr，不可把非空 stderr 直接判为失败；Linux 下 VAAPI / QSV 探测与编码需挂载 `/dev/dri` 并注入 `-vaapi_device` / `-init_hw_device qsv` 与 `hwupload` 滤镜。
 * **精确帧率与标签**：
   * `23.976` / `29.970` / `59.940` 必须传分数字符串（如 `24000/1001`），不要写小数。
   * HEVC 封装进 MP4 / MOV 必须加 `-tag:v hvc1`（确保 Safari / 浏览器 MSE / QuickTime 兼容）。

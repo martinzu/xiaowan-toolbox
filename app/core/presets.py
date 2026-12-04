@@ -89,21 +89,17 @@ _HW_TABLE = {
     HW_H264: {
         "mac": ["h264_videotoolbox"],
         "win": ["h264_nvenc", "h264_qsv", "h264_amf"],
-        "linux": ["h264_nvenc"],
+        "linux": ["h264_nvenc", "h264_qsv", "h264_vaapi"],
     },
     HW_H265: {
         "mac": ["hevc_videotoolbox"],
         "win": ["hevc_nvenc", "hevc_qsv", "hevc_amf"],
-        "linux": ["hevc_nvenc"],
+        "linux": ["hevc_nvenc", "hevc_qsv", "hevc_vaapi"],
     },
-    # AV1 硬件编码：NVIDIA NVENC（RTX 40 系起）+ AMD AMF（RDNA3 起，
-    # 即 RX 7000 系 / Ryzen 7040 之后的核显）。
-    # 🔴 顺序有讲究：NVENC 必须排在 AMF 前面 —— 同一台机器装 A+N 双卡时
-    # 先试 NVENC，它的 AV1 质量已做过校准（同 SSIM 只需 x264 约 62% 码率）。
-    # macOS 没有 AV1 硬编（VideoToolbox 不提供）。
+    # AV1 硬件编码：NVIDIA NVENC（RTX 40 系起）+ AMD AMF（RDNA3 起）+ Intel QSV / VAAPI
     HW_AV1: {
         "win": ["av1_nvenc", "av1_amf"],
-        "linux": ["av1_nvenc", "av1_vaapi"],
+        "linux": ["av1_nvenc", "av1_qsv", "av1_vaapi"],
     },
 }
 

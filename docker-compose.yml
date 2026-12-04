@@ -1,7 +1,8 @@
 services:
   xiaowan-toolbox:
-    build: .
-    image: xiaowan-toolbox-web:latest
+    # Intel 核显精简版（推荐 x86_64 Intel NAS）: mnday/xiaowan-toolbox:intel
+    # 全量多架构版（amd64 / arm64 / NVIDIA GPU）: mnday/xiaowan-toolbox:latest
+    image: mnday/xiaowan-toolbox:intel
     container_name: xiaowan-toolbox
     restart: unless-stopped
     ports:
@@ -10,12 +11,17 @@ services:
       - TZ=Asia/Shanghai
       - XIAOWAN_MEDIA_DIR=/media
       - XIAOWAN_CONFIG_DIR=/config
+      - LIBVA_DRIVER_NAME=iHD
     volumes:
       # 持久化配置与自定义预设
       - ./data/config:/config
-      # 挂载你的 NAS 媒体目录（可按需修改左侧宿主机路径，或额外挂载多个子目录到 /media/...）
+      # 挂载你的 NAS 媒体目录（建议修改为实际影视/素材路径）
       - ./data/media:/media
-    # 如宿主机有 NVIDIA 显卡并已安装 nvidia-container-toolkit，可取消以下注释启用 NVENC 硬件加速：
+    # Intel 核显硬件加速（QSV / VAAPI）：挂载 /dev/dri 即可
+    devices:
+      - /dev/dri:/dev/dri
+
+    # 如使用全量版（Dockerfile / :latest）并配备 NVIDIA 显卡，可注释上面 devices 并启用下面 deploy：
     # deploy:
     #   resources:
     #     reservations:

@@ -125,7 +125,7 @@ def codec_capabilities(env: FFmpegEnv | None) -> dict[str, Any]:
             "ten_bit_supported": ten_bit_ok,
             "ten_bit_reason": ten_bit_why,
             "ten_bit_note": ten_bit_note(real) if key not in ("copy", "none") else "",
-            "speed_supported": (key not in ("copy", "none")) and (not real.endswith("_qsv")),
+            "speed_supported": (key not in ("copy", "none")) and (not real.endswith("_qsv")) and (not real.endswith("_vaapi")),
             "tune_supported": real in ("libx264", "libx265"),
         })
 
