@@ -1,0 +1,15 @@
+.git
+.venv
+.buildenv
+__pycache__
+*.pyc
+_shots
+_shots_install
+bin
+bin_mac
+packaging
+dist
+build
+data
+tests
+*.command

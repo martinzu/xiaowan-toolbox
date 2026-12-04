@@ -1,0 +1,28 @@
+services:
+  xiaowan-toolbox:
+    build: .
+    image: xiaowan-toolbox-web:latest
+    container_name: xiaowan-toolbox
+    restart: unless-stopped
+    ports:
+      - "8765:8765"
+    environment:
+      - TZ=Asia/Shanghai
+      # NAS 常用权限映射（如群晖/Unraid 改为宿主机用户 UID/GID，避免输出文件属主变成 root）
+      - PUID=0
+      - PGID=0
+      - XIAOWAN_MEDIA_DIR=/media
+      - XIAOWAN_CONFIG_DIR=/config
+    volumes:
+      # 持久化配置与自定义预设
+      - ./data/config:/config
+      # 挂载你的 NAS 媒体目录（可按需修改左侧宿主机路径，或额外挂载多个子目录到 /media/...）
+      - ./data/media:/media
+    # 如宿主机有 NVIDIA 显卡并已安装 nvidia-container-toolkit，可取消以下注释启用 NVENC 硬件加速：
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu, video]

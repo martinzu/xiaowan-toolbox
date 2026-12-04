@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>小丸工具箱 Web · NAS 音视频工作台</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon">丸</div>
+        <div class="brand-text">
+          <div class="brand-title">小丸工具箱</div>
+          <div class="brand-sub">Docker · NAS Web 版</div>
+        </div>
+      </div>
+
+      <nav class="nav-list" id="nav-list">
+        <button class="nav-item active" data-page="compress">
+          <span class="nav-title">视频压缩</span>
+          <span class="nav-desc">常用预设 / 目标体积 / 试压</span>
+        </button>
+        <button class="nav-item" data-page="extract">
+          <span class="nav-title">抽取拆分</span>
+          <span class="nav-desc">流无损抽取 / 音频转码</span>
+        </button>
+        <button class="nav-item" data-page="downmix">
+          <span class="nav-title">声道下混</span>
+          <span class="nav-desc">5.1/7.1 转立体声 · 多轨合并</span>
+        </button>
+        <button class="nav-item" data-page="remux">
+          <span class="nav-title">封装混流</span>
+          <span class="nav-desc">换壳 / 选轨 / 字幕 / 封面</span>
+        </button>
+        <button class="nav-item" data-page="media_info">
+          <span class="nav-title">媒体信息</span>
+          <span class="nav-desc">完整编码与色彩参数</span>
+        </button>
+        <button class="nav-item" data-page="queue">
+          <span class="nav-title">
+            任务队列
+            <span class="badge hidden" id="queue-badge">0</span>
+          </span>
+          <span class="nav-desc">进度 / 日志 / 下载</span>
+        </button>
+        <button class="nav-item" data-page="settings">
+          <span class="nav-title">功能设置</span>
+          <span class="nav-desc">路径 / 输出 / 并发 / 预设</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="env-card" id="env-status-card">
+          <div class="env-dot" id="env-dot">● 检测中…</div>
+          <div class="env-detail" id="env-detail">正在连接后端服务</div>
+        </div>
+        <button class="btn btn-ghost btn-sm full-width" id="theme-toggle-btn">
+          切换深色 / 浅色主题
+        </button>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <div class="page-container" id="page-root"></div>
+    </main>
+  </div>
+
+  <!-- NAS 文件选择器弹窗 -->
+  <div class="modal-backdrop hidden" id="fs-modal">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="fs-modal-title">选择 NAS 媒体文件</h3>
+          <p class="muted" id="fs-modal-sub">从容器挂载目录中选择文件或文件夹</p>
+        </div>
+        <button class="btn btn-ghost btn-sm" id="fs-close-btn">✕</button>
+      </div>
+      <div class="modal-toolbar">
+        <div class="breadcrumbs" id="fs-breadcrumbs"></div>
+        <div class="toolbar-actions">
+          <input type="text" id="fs-search" class="input input-sm" placeholder="筛选文件名…" />
+          <button class="btn btn-ghost btn-sm" id="fs-mkdir-btn">+ 新建文件夹</button>
+          <button class="btn btn-ghost btn-sm" id="fs-select-all-btn">全选当前媒体</button>
+        </div>
+      </div>
+      <div class="modal-body fs-list-wrap" id="fs-list"></div>
+      <div class="modal-footer">
+        <span class="muted" id="fs-selection-count">已选 0 项</span>
+        <div class="row-gap">
+          <button class="btn btn-ghost" id="fs-cancel-btn">取消</button>
+          <button class="btn btn-primary" id="fs-confirm-btn">确认添加</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 保存自定义预设弹窗 -->
+  <div class="modal-backdrop hidden" id="preset-modal">
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <h3>保存为自定义预设</h3>
+        <button class="btn btn-ghost btn-sm" id="preset-modal-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <label class="field">
+          <span>预设名称（最多 18 字）</span>
+          <input type="text" id="custom-preset-name" class="input" maxlength="18" placeholder="例如：NAS 电影归档" />
+        </label>
+        <div class="hint-box" id="custom-preset-preview"></div>
+      </div>
+      <div class="modal-footer">
+        <span></span>
+        <div class="row-gap">
+          <button class="btn btn-ghost" id="preset-modal-cancel">取消</button>
+          <button class="btn btn-primary" id="preset-modal-save">保存</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toast-container"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
