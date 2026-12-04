@@ -19,7 +19,7 @@
 - 使用 SSH 入口。需要访问宿主 SSH 网关时按工具要求申请执行权限。优先使用虚拟机中可见的项目挂载路径，必要时使用临时副本，核对正式修改已落回项目。虚拟机缺少工具或 SSH 不可用时，报告受影响的验证。
 - Python 依赖安装到 Debian 中的项目 `.venv/`，依赖入口为 `requirements-web.txt`。Node 只用于原生 JavaScript 检查，部署无 Node.js / npm 构建步骤。
 - 每次迭代按北京时间创建 `tmp/YYYYMMDD/`。日志、脱敏截图、一次性脚本及缓存放到当天目录，测试文件和编译缓存可分别用 `TMPDIR` 和 `PYTHONPYCACHEPREFIX` 指向当天目录下的子目录。
-- 正式代码、配置、说明和回归直接修改项目文件，正式测试放在 `tests/`。保护 `tmp/`、`data/`、`.venv/`、缓存、真实 `.env`、凭据、配置备份和真实媒体，避免提交或打进镜像。测试使用隔离的配置、媒体目录、回环地址和虚构素材。
+- 正式代码、配置和说明直接修改项目文件。本地回归脚本保存在 `tests/`，Git 与镜像构建均排除该目录。保护 `tmp/`、`data/`、`.venv/`、缓存、真实 `.env`、凭据、配置备份和真实媒体，避免提交或打进镜像。测试使用隔离的配置、媒体目录、回环地址和虚构素材。
 - 构建、推送镜像和部署由用户负责。Agent 的例行验证在 Debian 直接执行。
 
 ## 架构与兼容性
@@ -54,7 +54,7 @@
 
 ## 检查与交付
 
-- 每次修改代码，在 Debian 运行 Python 语法检查和核心回归。根据改动范围补跑原生模块语法、Web API、真实 FFmpeg 或对应专项测试。修改行为时保留已有有效断言，覆盖实际回归路径。
+- 每次修改代码，在 Debian 运行 Python 语法检查。工作区有本地 `tests/` 时运行核心回归，根据改动范围补跑原生模块语法、Web API、真实 FFmpeg 或对应专项测试。修改行为时保留已有有效断言，覆盖实际回归路径。新检出的项目若缺少本地测试，应在交付中注明验证范围。
 - 从项目根目录，在 Debian 执行。首次准备 Web 依赖使用 `python3 -m venv .venv` 和 `.venv/bin/python -m pip install -r requirements-web.txt`。
 
   ```sh
@@ -63,10 +63,12 @@
   export TMPDIR="$verify_dir/test" PYTHONPYCACHEPREFIX="$verify_dir/pycache"
 
   python3 -m py_compile web_run.py app/context.py app/core/*.py app/web/*.py
+  node --input-type=module --check < app/web/static/app.js
+
+  # 以下回归需要本地 tests/。
   python3 tests/web_core_test.py
   .venv/bin/python tests/web_api_test.py  # 依赖 FFmpeg / ffprobe
   python3 tests/smoke_test.py           # 依赖 FFmpeg / ffprobe
-  node --input-type=module --check < app/web/static/app.js
   ```
 
 - 交付前运行 `git diff --check`，检查状态、范围和应忽略的文件。需要提交时，仅暂存当前任务的精确路径，说明提交与推送结果。其他项目的持续提交、推送或发布授权不适用于本仓库。

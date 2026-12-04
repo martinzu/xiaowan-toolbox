@@ -33,7 +33,7 @@ function updateSidebarEnv() {
     const probeTxt = env.has_probe ? "ffprobe 已启用" : "ffprobe 缺失（兜底模式）";
     detail.textContent = `${probeTxt}${verMatch ? ` · ${verMatch[1]}` : ""}\n挂载根目录: ${env.media_root}`;
   } else {
-    dot.textContent = "● 未找到 ffmpeg";
+    dot.textContent = env.startup_error ? "● ffmpeg 无法启动" : "● 未找到 ffmpeg";
     dot.className = "env-dot err";
     detail.textContent = "请检查容器安装或在「功能设置」指定路径";
   }

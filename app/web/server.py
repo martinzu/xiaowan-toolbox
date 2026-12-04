@@ -177,6 +177,7 @@ def _env_summary() -> dict[str, Any]:
         "ffprobe": ctx.env.ffprobe or "",
         "has_probe": ctx.env.has_probe,
         "version": ctx.env.version,
+        "startup_error": ctx.env.startup_error,
         "media_root": str(media_root_dir()),
     }
 

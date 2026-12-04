@@ -1,6 +1,7 @@
 # 运行数据、环境与开发过程
 /data/
 /tmp/
+/tests/
 .venv/
 venv/
 .env

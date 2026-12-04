@@ -4,6 +4,9 @@ export async function renderSettings(root, { applyTheme } = {}) {
   if (!state.settings) await refreshSettings();
   const cfg = state.settings;
   const env = state.env;
+  const envStatus = env?.ready ? "ffmpeg 已就绪"
+    : env?.startup_error ? "ffmpeg 无法启动" : "未找到 ffmpeg";
+  const envDetail = env?.version || env?.startup_error;
 
   root.innerHTML = `
     <div class="page-header">
@@ -20,7 +23,8 @@ export async function renderSettings(root, { applyTheme } = {}) {
         <button class="btn btn-secondary btn-sm" id="set-refresh-env">重新检测</button>
       </div>
       <div class="hint-box ${env?.ready ? "ok" : "danger"}">
-        <div><strong>${env?.ready ? "ffmpeg 已就绪" : "未找到 ffmpeg"}</strong> · ${esc(env?.version || "无版本信息")}</div>
+        <div><strong>${envStatus}</strong></div>
+        ${envDetail ? `<div class="muted mono">${esc(envDetail)}</div>` : ""}
         <div class="muted mono" style="margin-top:4px;">ffmpeg: ${esc(env?.ffmpeg || "—")} | ffprobe: ${esc(env?.ffprobe || "未找到（将使用 ffmpeg -i 兜底）")}</div>
         <div class="muted mono" style="margin-top:2px;">NAS 挂载根目录: ${esc(env?.media_root || "—")}</div>
       </div>

@@ -181,20 +181,35 @@ def _looks_failed(stderr: str) -> bool:
     return any(m in low for m in _FAIL_MARKERS)
 
 
-def find_binary(name: str, user_path: str | None = None) -> str | None:
-    """返回可用的可执行文件路径，找不到返回 None。"""
+def _detect_binary(
+    name: str, candidates: list[Path],
+) -> tuple[str | None, str, str]:
+    """验证候选程序能启动，返回路径、版本和首个启动错误。"""
     seen: set[str] = set()
-    for cand in _candidates(name, user_path):
-        try:
-            key = str(cand)
-            if key in seen:
-                continue
-            seen.add(key)
-            if cand.is_file() and os.access(cand, os.X_OK):
-                return str(cand)
-        except OSError:
+    error = ""
+    for cand in candidates:
+        key = str(cand)
+        if key in seen:
             continue
-    return None
+        seen.add(key)
+        try:
+            if not cand.is_file() or not os.access(cand, os.X_OK):
+                continue
+            res = subprocess.run(
+                [key, "-version"], capture_output=True, text=True,
+                errors="replace", timeout=10, creationflags=CREATE_NO_WINDOW,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            error = error or f"{key}：{exc}"
+        else:
+            lines = (res.stdout or res.stderr).splitlines()
+            version = lines[0].strip() if lines else ""
+            if res.returncode == 0 and version.startswith(f"{name} version "):
+                return key, version, ""
+            detail = res.stderr.strip().splitlines() or lines
+            reason = detail[0].strip() if detail else f"退出码 {res.returncode}"
+            error = error or f"{key}：{reason}"
+    return None, "", error
 
 
 @dataclass
@@ -208,6 +223,7 @@ class FFmpegEnv:
     _encoders: list[str] = field(default_factory=list, repr=False)
     _usable: dict[str, bool] = field(default_factory=dict, repr=False)
     _unusable_reason: dict[str, str] = field(default_factory=dict, repr=False)
+    startup_error: str = ""
 
     @property
     def ready(self) -> bool:
@@ -222,31 +238,17 @@ class FFmpegEnv:
         self.user_ffmpeg = user_ffmpeg
         self._encoders = []
         self._usable = {}
-        self.ffmpeg = find_binary("ffmpeg", user_ffmpeg)
+        self._unusable_reason = {}
+        self.ffmpeg, self.version, self.startup_error = _detect_binary(
+            "ffmpeg", _candidates("ffmpeg", user_ffmpeg),
+        )
 
         # ffprobe 优先找与 ffmpeg 同目录的那一个，再退回全局搜索
         probe_exe = "ffprobe.exe" if is_windows() else "ffprobe"
-        self.ffprobe = None
+        probe_candidates = _candidates("ffprobe", user_ffprobe)
         if self.ffmpeg:
-            sibling = Path(self.ffmpeg).with_name(probe_exe)
-            if sibling.is_file() and os.access(sibling, os.X_OK):
-                self.ffprobe = str(sibling)
-        if not self.ffprobe:
-            self.ffprobe = find_binary("ffprobe", user_ffprobe)
-
-        self.version = ""
-        if self.ffmpeg:
-            try:
-                res = subprocess.run(
-                    [self.ffmpeg, "-version"],
-                    capture_output=True, text=True, timeout=10,
-                    creationflags=CREATE_NO_WINDOW,
-                )
-                first = (res.stdout or res.stderr or "").splitlines()
-                if first:
-                    self.version = first[0].strip()
-            except Exception:
-                pass
+            probe_candidates.insert(0, Path(self.ffmpeg).with_name(probe_exe))
+        self.ffprobe, _, _ = _detect_binary("ffprobe", probe_candidates)
         return self
 
     def encoder_list(self) -> list[str]:
@@ -890,7 +892,7 @@ def _binary_failure_hint(env: FFmpegEnv, exc: Exception) -> str:
 
 def probe(env: FFmpegEnv, path: Path) -> MediaInfo:
     if not env.ready:
-        return MediaInfo(path=path, error="未找到 ffmpeg")
+        return MediaInfo(path=path, error=env.startup_error or "未找到 ffmpeg")
     if env.has_probe:
         try:
             info = probe_with_ffprobe(env, path)

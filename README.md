@@ -136,16 +136,19 @@ XIAOWAN_CONFIG_DIR="$verify_dir/config" XIAOWAN_MEDIA_DIR="$verify_dir/media" \
   XIAOWAN_HOST=127.0.0.1 .venv/bin/python web_run.py
 ```
 
-在已配置上述临时目录的 Debian shell 中运行回归。
+在已配置上述临时目录的 Debian shell 中运行语法检查。本地已有 `tests/` 时可继续运行回归。GitHub 检出和镜像构建均排除此目录。
 
 ```sh
 python3 -m py_compile web_run.py app/context.py app/core/*.py app/web/*.py
+node --input-type=module --check < app/web/static/app.js
+
+# 以下回归需要本地 tests/。
 python3 tests/web_core_test.py
 .venv/bin/python tests/web_api_test.py
 python3 tests/smoke_test.py
 ```
 
-`tests/` 也保留了队列、目标体积预算、实际编码、帧率、下混、封面、音轨和字幕、自定义预设等专项脚本，可用对应 Python 文件单独运行。
+本地 `tests/` 也保留了队列、目标体积预算、实际编码、帧率、下混、封面、音轨和字幕、自定义预设等专项脚本，可用对应 Python 文件单独运行。
 
 ## 许可说明
 
