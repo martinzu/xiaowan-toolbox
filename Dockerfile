@@ -10,7 +10,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ffmpeg \
-      gosu \
       tini \
     && rm -rf /var/lib/apt/lists/*
 
@@ -21,8 +20,7 @@ RUN pip install --no-cache-dir -r /app/requirements-web.txt
 
 COPY app /app/app
 COPY web_run.py /app/web_run.py
-COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+RUN mkdir -p /config /media
 
 VOLUME ["/config", "/media"]
 EXPOSE 8765
@@ -30,5 +28,5 @@ EXPOSE 8765
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/api/health', timeout=3)" || exit 1
 
-ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/docker-entrypoint.sh"]
+ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["python", "/app/web_run.py"]

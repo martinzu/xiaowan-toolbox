@@ -8,9 +8,6 @@ services:
       - "8765:8765"
     environment:
       - TZ=Asia/Shanghai
-      # NAS 常用权限映射（如群晖/Unraid 改为宿主机用户 UID/GID，避免输出文件属主变成 root）
-      - PUID=0
-      - PGID=0
       - XIAOWAN_MEDIA_DIR=/media
       - XIAOWAN_CONFIG_DIR=/config
     volumes:

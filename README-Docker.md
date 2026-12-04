@@ -19,7 +19,6 @@ docker compose up -d --build
 | 端口映射 | `8765:8765` | Web 界面与 WebSocket 实时状态端口 |
 | `/config` 卷 | `./data/config` | 持久化 `config.json`（设置与自定义预设） |
 | `/media` 卷 | `./data/media` | 挂载宿主机 NAS 媒体目录（建议直接映射到你的影视/素材目录） |
-| `PUID` / `PGID` | `0` / `0` | 宿主机用户 UID/GID（群晖 / Unraid / TrueNAS 建议设为对应账号 ID，保证输出文件权限一致） |
 | `XIAOWAN_MEDIA_DIR` | `/media` | 容器内允许浏览器访问和输出的媒体根目录（防越权路径校验） |
 | `XIAOWAN_CONFIG_DIR` | `/config` | 配置文件存储目录 |
 | `TZ` | `Asia/Shanghai` | 容器时区 |
