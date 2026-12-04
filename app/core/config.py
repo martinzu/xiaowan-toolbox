@@ -1,4 +1,4 @@
-"""应用配置的读写（存 JSON，Mac 上落在 ~/Library/Application Support）。"""
+"""应用配置的读写（JSON）。"""
 
 from __future__ import annotations
 
@@ -23,8 +23,6 @@ class AppConfig:
 
     # 队列
     concurrency: int = 2
-    open_when_done: bool = False
-    remove_source: bool = False    # 成功后删除源文件（默认关闭）
     # 后台运行：把 ffmpeg 进程降到「低于正常」优先级，让系统在别人需要
     # CPU 时先挪开它。不减线程，所以吞吐不受影响（详见 engine._set_background_priority）
     background_mode: bool = False
@@ -33,17 +31,10 @@ class AppConfig:
     theme: str = "light"
     last_preset: str = "balanced"
     last_downmix_preset: str = "standard"
-    downmix_merge: bool = False           # 下混页是否处于「多轨合并」模式
-    downmix_merge_layout: str = "auto"    # 合并时的声道布局
-    window_geometry: str = ""
 
     # 自定义预设：[{"id": "cp_xxxxxxxx", "name": "...", "video": {...}}]
     # 只存自定义的；内置预设仍由 presets.py 的代码定义（版本升级跟着走）
     custom_presets: list[dict] = field(default_factory=list)
-
-    # 高级
-    hw_checked: bool = False
-    available_encoders: list[str] = field(default_factory=list)
 
     # ------------------------------------------------------------------ #
     @classmethod

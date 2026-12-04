@@ -9,7 +9,7 @@ from .core.ffmpeg import FFmpegEnv
 
 
 class AppContext:
-    def __init__(self, parent=None):
+    def __init__(self) -> None:
         self.envChanged = Signal()
         self.configChanged = Signal()
         self.config: AppConfig = AppConfig.load()
@@ -34,8 +34,3 @@ class AppContext:
     def save_config(self) -> None:
         self.config.save()
         self.configChanged.emit()
-
-    def apply_config(self, cfg: AppConfig) -> None:
-        self.config = cfg
-        self.save_config()
-        self.refresh_env()

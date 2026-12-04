@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import tempfile
@@ -11,8 +12,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-
-from PySide6.QtCore import QCoreApplication, QTimer  # noqa: E402
 
 from app.core.config import AppConfig  # noqa: E402
 from app.core.engine import QueueManager  # noqa: E402
@@ -41,26 +40,16 @@ def make_sample(env, path: Path, seconds: int) -> bool:
 
 
 def run_queue(mgr: QueueManager, timeout_s: float) -> None:
-    """等队列跑空。返回后由调用方自己断言任务状态。
-
-    🔴 timeout_s 必须给足：机器忙时（比如紧跟真跑编码的套件之后）
-    实测 120 秒都不够 3 个任务。这里改成等**最后一个任务真的结束**
-    而不是固定墙钟 —— 但保留上限防止死等。
-    """
-    loop = QCoreApplication.instance()
-    holder = {"done": False}
-    mgr.queueEmpty.connect(lambda: holder.update(done=True))
-    deadline = time.time() + timeout_s
-    while not holder["done"] and time.time() < deadline:
-        loop.processEvents()
+    """等待队列结束，超时后由调用方检查剩余任务。"""
+    deadline = time.monotonic() + timeout_s
+    while any(t.is_active for t in mgr.tasks) and time.monotonic() < deadline:
         time.sleep(0.02)
-    if not holder["done"]:
-        remaining = [t for t in mgr.tasks if t.is_active]
+    remaining = [t for t in mgr.tasks if t.is_active]
+    if remaining:
         print(f"  （等待超时 {timeout_s:.0f}s，仍有 {len(remaining)} 个任务未结束）")
 
 
 def main() -> int:
-    app = QCoreApplication(sys.argv[:1])
     env = FFmpegEnv().refresh()
     if not env.ready:
         print("找不到 ffmpeg")
@@ -104,7 +93,8 @@ def main() -> int:
           "、".join(f"{t.status.value}" for t in tasks))
     check("3 个任务全部完成", ok,
           "、".join(f"{t.status.value}:{t.progress:.0%}" for t in tasks))
-    check("输出文件都存在", all(t.dst.exists() for t in tasks),
+    check("同名任务各自生成独立文件",
+          len({t.dst for t in tasks}) == len(tasks) and all(t.dst.exists() for t in tasks),
           f"{sum(t.out_size for t in tasks) / 1024:.0f} KB 合计")
     check("进度最终到 100%", all(abs(t.progress - 1.0) < 1e-6 for t in tasks))
     check("进度是渐进上报的", len(updates) > 10, f"{len(updates)} 次刷新")
@@ -137,12 +127,10 @@ def main() -> int:
     from app.core.ffmpeg import probe
     cancel_task.info = probe(env, big)
     mgr.add(cancel_task)
-    deadline = time.time() + 20
-    while time.time() < deadline and cancel_task.status != TaskStatus.RUNNING:
-        app.processEvents()
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline and cancel_task.status != TaskStatus.RUNNING:
         time.sleep(0.02)
     time.sleep(1.0)
-    app.processEvents()
     mgr.cancel(cancel_task.id)
     run_queue(mgr, 30)
     check("任务被取消", cancel_task.status == TaskStatus.CANCELED,
@@ -168,12 +156,10 @@ def main() -> int:
     best_c.write_bytes(b"fake")
     mgr.add_many([tc])
     for _ in range(10):
-        app.processEvents()
         time.sleep(0.02)
     mgr.cancel(tc.id)
-    deadline = time.time() + 30
-    while time.time() < deadline and not tc.is_finished:
-        app.processEvents()
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline and not tc.is_finished:
         time.sleep(0.02)
     check("取消后 .best 已清理", not best_c.exists(), str(best_c))
 
@@ -187,9 +173,8 @@ def main() -> int:
     best_f.parent.mkdir(parents=True, exist_ok=True)
     best_f.write_bytes(b"fake")
     mgr.add_many([tf])
-    deadline = time.time() + 60
-    while time.time() < deadline and not tf.is_finished:
-        app.processEvents()
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline and not tf.is_finished:
         time.sleep(0.02)
     check("预检失败后 .best 已清理", not best_f.exists(), str(best_f))
 
@@ -201,11 +186,9 @@ def main() -> int:
     for t in (t1, t2):
         t.info = probe(env, big)
     mgr.add_many([t1, t2])
-    deadline = time.time() + 15
-    while time.time() < deadline and mgr.running_count() < 1:
-        app.processEvents()
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline and mgr.running_count() < 1:
         time.sleep(0.02)
-    app.processEvents()
     check("并发=1 时只跑一个任务",
           mgr.running_count() == 1 and mgr.waiting_count() == 1,
           f"running={mgr.running_count()} waiting={mgr.waiting_count()}")
@@ -231,16 +214,16 @@ def main() -> int:
     check("产物不是空文件", t5.dst.exists() and t5.dst.stat().st_size > 1024,
           f"{t5.dst.stat().st_size if t5.dst.exists() else 0} 字节")
 
-    # 同名文件在编码期间不许被破坏：用一个已知内容的文件占住目标路径
+    # 显式启用覆盖时，同名文件在编码成功前保持原样。
+    cfg.overwrite = True
     t6 = build_size_task(ctx_like, big, probe(env, big), st5, 2.0,
                          audio_mode="none", policy="strict")
     original = b"ORIGINAL-CONTENT-MUST-SURVIVE"
     t6.dst.write_bytes(original)
     mgr.add_many([t6])
     saw_intact = False
-    deadline = time.time() + 300
-    while time.time() < deadline and not t6.is_finished:
-        app.processEvents()
+    deadline = time.monotonic() + 300
+    while time.monotonic() < deadline and not t6.is_finished:
         time.sleep(0.02)
         if t6.dst.exists() and t6.dst.stat().st_size == len(original):
             saw_intact = True
@@ -248,6 +231,7 @@ def main() -> int:
     check("完成后才被原子替换成视频",
           t6.status == TaskStatus.DONE and t6.dst.stat().st_size > 1024,
           f"{t6.dst.stat().st_size if t6.dst.exists() else 0} 字节")
+    cfg.overwrite = False
 
     # ---------------- 场景 6：日志不许重复，失败信息要立刻可读 ---------------- #
     print("\n[6] 日志：命令不重复、失败信息不用等信号")
@@ -274,7 +258,7 @@ def main() -> int:
 
     print("\n[8] 后台运行：降进程优先级，而不是减线程")
     from app.core.commands import _threads_for_one_job
-    from app.core.engine import (_background_preexec, _set_background_priority)
+    from app.core.engine import _background_preexec
 
     # 平台契约：Windows 用进程句柄改，POSIX 用 preexec —— 两者不能混
     if sys.platform.startswith("win"):
@@ -297,102 +281,14 @@ def main() -> int:
     check("后台运行默认关闭（全速是默认预期）",
           _cfg.background_mode is False)
 
-    # 真跑一次，确认进程优先级真的被改了。
-    # ⚠️ psutil 不是项目依赖（只为这件事装一个库不值），所以拿不到就跳过
-    # 这一项 —— 但它只是"验证手段"，被测的 _set_background_priority 本身
-    # 只依赖标准库。
-    try:
-        import psutil
-        HAS_PSUTIL = True
-    except ImportError:
-        HAS_PSUTIL = False
-
-    if HAS_PSUTIL:
-        env = FFmpegEnv()
-        env.refresh()
-        # 素材要够长：进程若在采样前就退出，psutil 会抛 NoSuchProcess
-        probe_cmd = [env.ffmpeg or "ffmpeg", "-hide_banner", "-loglevel", "error",
-                     "-y", "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=30",
-                     "-c:v", "libx264", "-preset", "veryslow", "-crf", "18",
-                     "-f", "null", "-"]
-        proc = subprocess.Popen(probe_cmd, stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL)
-        ok = False
-        try:
-            time.sleep(1.2)
-            before = psutil.Process(proc.pid).nice()
-            _set_background_priority(proc)
-            time.sleep(0.5)
-            after = psutil.Process(proc.pid).nice()
-            ok = True
-        except Exception as exc:  # noqa: BLE001
-            print(f"      跳过优先级实测（进程提前退出：{exc}）")
-        finally:
-            proc.terminate()
-            try:
-                proc.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-        if ok:
-            if sys.platform.startswith("win"):
-                check("后台运行把优先级降到 BELOW_NORMAL",
-                      after == psutil.BELOW_NORMAL_PRIORITY_CLASS,
-                      f"{before} -> {after}")
-            else:
-                check("后台运行把 nice 调高（降优先级）", after > before,
-                      f"{before} -> {after}")
-    else:
-        print("      跳过优先级实测（未安装 psutil；实现本身只用标准库）")
-
-    print("\n[9] 完成后关机：三重闸门（关机不可逆，默认从严）")
-    from app.core.utils import (cancel_shutdown_command, should_power_off,
-                                shutdown_command)
-    from app.core.task import Task, TaskKind, TaskStatus as TS
-
-    def _mk(status):
-        t = Task(kind=TaskKind.COMPRESS, src=Path("a.mp4"), dst=Path("b.mp4"))
-        t.status = status
-        return t
-
-    # 🔴 这一组是防误关的核心。每一条"不关"都对应一个真实会惹恼用户的场景：
-    ok, why = should_power_off([])
-    check("空队列不关机（空队列触发关机是偷袭）", not ok, why)
-
-    ok, why = should_power_off([_mk(TS.DONE)] * 2)
-    check("全部成功才关机", ok, why)
-
-    ok, why = should_power_off([_mk(TS.DONE), _mk(TS.FAILED)])
-    check("有任务失败就不关机（回来发现文件没出来、电脑却关了）", not ok, why)
-    check("理由里点明失败数量", "1 个任务失败" in why, why)
-
-    ok, why = should_power_off([_mk(TS.DONE), _mk(TS.CANCELED)])
-    check("有任务被取消就不关机", not ok, why)
-
-    ok, why = should_power_off([_mk(TS.DONE)], user_canceled=True)
-    check("用户主动取消过就不关机（我取消了，你却关了电脑）", not ok, why)
-
-    ok, why = should_power_off([_mk(TS.FAILED)] * 2)
-    check("全部失败也不关机", not ok, why)
-
-    ok, why = should_power_off([_mk(TS.DONE), _mk(TS.WAITING)])
-    check("还有任务在等待时不关机（没跑完就关机是漏任务）", not ok, why)
-
-    print("\n[9b] 关机命令按平台构造")
-    cmd = shutdown_command(0)
-    if sys.platform.startswith("win"):
-        check("Windows 用 shutdown /s /t N",
-              cmd[:3] == ["shutdown", "/s", "/t"], str(cmd))
-        check("延迟秒数会传给 /t", "0" in cmd, str(cmd))
-        check("取消关机用 shutdown /a（Windows 才有）",
-              cancel_shutdown_command() == ["shutdown", "/a"],
-              str(cancel_shutdown_command()))
-    elif sys.platform == "darwin":
-        check("macOS 走 osascript（shutdown 需要密码）",
-              "osascript" in cmd[0], str(cmd))
-        check("macOS 无需系统级取消（延迟在应用侧做）",
-              cancel_shutdown_command() == [], str(cancel_shutdown_command()))
-    else:
-        check("Linux 用 shutdown -h", cmd[0] == "shutdown", str(cmd))
+    if os.name == "posix":
+        proc = subprocess.run(
+            [sys.executable, "-c", "import os; print(os.nice(0))"],
+            preexec_fn=_background_preexec(),
+            capture_output=True, text=True, check=True,
+        )
+        before, after = os.nice(0), int(proc.stdout.strip())
+        check("后台模式只调高子进程的 nice 值", after > before, f"{before} → {after}")
 
     print("\n" + "=" * 56)
     print(f"通过 {len(PASS)} 项，失败 {len(FAIL)} 项")

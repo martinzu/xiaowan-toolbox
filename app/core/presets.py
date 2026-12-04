@@ -833,10 +833,6 @@ def preset_summary(video: VideoSettings) -> str:
     return " · ".join(parts)
 
 
-def _scale_text(height: int) -> str:
-    return f"{height}p" if height else "原始分辨率"
-
-
 def _fps_text(fps: str) -> str:
     if not fps:
         return "原始帧率"
@@ -848,48 +844,6 @@ def _fps_text(fps: str) -> str:
             return fps
         return f"{value:.3f}".rstrip("0").rstrip(".") + "fps"
     return fps + "fps"
-
-
-def settings_diff(old: VideoSettings, new: VideoSettings) -> str:
-    """人话描述两组参数差在哪（最多两条，多了只说"等 N 项"）。
-
-    脏状态提示条上显示，让用户知道"我到底改了什么导致它不再是预设值"。
-    """
-    diffs: list[str] = []
-    if codec_short(old.codec) != codec_short(new.codec):
-        diffs.append(f"编码器 {codec_short(old.codec)} → {codec_short(new.codec)}")
-    # 只有"质量模式/码率"真的变了才提 CRF：从「指定码率」预设切到 CRF 预设时，
-    # 两边 crf 字段可能恰好都是 23，写「CRF 23 → 23」等于说废话。
-    if old.rate_mode != new.rate_mode:
-        if new.rate_mode == RateMode.BITRATE:
-            diffs.append(f"改为指定码率 {new.bitrate_kbps} kbps")
-        else:
-            diffs.append(f"改为恒定质量 CRF {new.crf:g}")
-    elif old.rate_mode == RateMode.BITRATE:
-        if old.bitrate_kbps != new.bitrate_kbps:
-            diffs.append(f"码率 {old.bitrate_kbps} → {new.bitrate_kbps} kbps")
-    elif old.crf != new.crf:
-        diffs.append(f"CRF {old.crf:g} → {new.crf:g}")
-    if old.preset != new.preset:
-        diffs.append(f"编码速度 {old.preset} → {new.preset}")
-    if old.scale_height != new.scale_height:
-        diffs.append(f"分辨率 {_scale_text(old.scale_height)} → "
-                     f"{_scale_text(new.scale_height)}")
-    if old.fps != new.fps:
-        diffs.append(f"帧率 {_fps_text(old.fps)} → {_fps_text(new.fps)}")
-    if old.container != new.container:
-        diffs.append(f"容器 {Container(old.container).value.upper()} → "
-                     f"{Container(new.container).value.upper()}")
-    if (old.audio_codec, old.audio_bitrate_kbps) != \
-            (new.audio_codec, new.audio_bitrate_kbps):
-        diffs.append("音频设置")
-    if old.pix_fmt != new.pix_fmt:
-        diffs.append("色深")
-    if not diffs:
-        return "参数已修改"
-    if len(diffs) > 2:
-        return "、".join(diffs[:2]) + f" 等 {len(diffs)} 项"
-    return "、".join(diffs)
 
 
 def build_custom_preset(name: str, video: VideoSettings,

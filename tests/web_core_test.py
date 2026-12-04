@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import tempfile
@@ -71,6 +72,22 @@ def main() -> int:
     ctx.save_config()
     check("AppContext 初始化成功且配置落盘", config_path().exists(), str(config_path()))
     check("configChanged 信号触发", len(cfg_hits) == 1)
+
+    config_path().write_text(json.dumps({
+        "theme": "dark",
+        "concurrency": 3,
+        "custom_presets": [{"id": "cp_legacy", "name": "NAS", "video": {}}],
+        "window_geometry": "legacy",
+        "open_when_done": True,
+    }), encoding="utf-8")
+    old_config = AppContext().config
+    check("旧配置的 Web 设置和预设仍可读",
+          old_config.theme == "dark" and old_config.concurrency == 3
+          and old_config.custom_presets[0]["id"] == "cp_legacy")
+    old_config.save()
+    saved = json.loads(config_path().read_text(encoding="utf-8"))
+    check("保存时移除废弃的桌面字段",
+          "window_geometry" not in saved and "open_when_done" not in saved)
 
     print("\n[2] NAS 路径安全与目录浏览")
     check("media_root_dir 指向 XIAOWAN_MEDIA_DIR", media_root_dir() == MEDIA_DIR.resolve())

@@ -1,7 +1,6 @@
 """ffmpeg / ffprobe 定位、媒体探测、字幕探测。
 
-设计要点：Mac 上 ffmpeg 来源很杂（Homebrew / MacPorts / 官方静态包 / 内置），
-所以这里做多级回退，并且允许用户在设置页手动指定。
+按设置、环境变量和系统路径定位可运行的二进制。
 """
 
 from __future__ import annotations
@@ -10,7 +9,6 @@ import json
 import os
 import shutil
 import subprocess
-import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -35,29 +33,6 @@ _MAC_SEARCH_DIRS = [
 ]
 
 
-def _bundled_dir() -> Path:
-    """打包进 .app / .exe 的 bin 目录（PyInstaller 解包后会落到 _MEIPASS）。
-
-    注意：Windows 下的文件名带 .exe 后缀，所以两种命名都要认。
-    """
-    base = getattr(sys, "_MEIPASS", None)
-    if base:
-        cand = Path(base) / "bin"
-        if cand.is_dir():
-            return cand
-    # 兼容打包后 exe 同级目录手工放置的 bin/
-    exe_dir = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else None
-    here = Path(__file__).resolve()
-    roots = [p for p in ([exe_dir] if exe_dir else []) + list(here.parents) if p]
-    for parent in roots:
-        cand = parent / "bin"
-        if not cand.is_dir():
-            continue
-        if (cand / "ffmpeg").is_file() or (cand / "ffmpeg.exe").is_file():
-            return cand
-    return Path("/nonexistent")
-
-
 def _candidates(name: str, user_path: str | None = None) -> list[Path]:
     exe = f"{name}.exe" if is_windows() else name
     out: list[Path] = []
@@ -68,8 +43,6 @@ def _candidates(name: str, user_path: str | None = None) -> list[Path]:
     env = os.environ.get(f"XIAOWAN_{name.upper()}")
     if env:
         out.append(Path(env))
-
-    out.append(_bundled_dir() / exe)
 
     which = shutil.which(name)
     if which:
@@ -900,29 +873,16 @@ def probe_with_ffmpeg(env: FFmpegEnv, path: Path) -> MediaInfo:
 
 
 def _binary_failure_hint(env: FFmpegEnv, exc: Exception) -> str:
-    """探测**执行阶段**失败的人话原因（不是 ffmpeg 找不到）。
-
-    🔴 这条报错只在一种情况下出现：`refresh()` 当时检查过 `env.ffmpeg` 存在
-    且可执行，真正要执行时那个文件已经不在了。所以必须把**当时的路径**和
-    **winerror** 一起报出来 —— 光说「系统找不到指定的文件」，用户和我们
-    都无从判断是哪个文件、什么时候没的。
-
-    实测复现：启动时 is_file/可执行检查全过，`_MEI` 临时目录被清掉后
-    立刻变成 `[WinError 2]`。其他错误码各自的含义也已实测区分：
-    5=拒绝访问、193/216=不是有效程序（损坏/架构不符）、206=路径过长。
-    区分它们很重要：报 193 时提示「重新检测」是没用的，文件还在但坏了。
-    """
+    """保留执行媒体探测时使用的 FFmpeg 路径，并说明启动错误。"""
     path = env.ffmpeg or "(未设置)"
     code = getattr(exc, "winerror", None)
     if code == 2 or isinstance(exc, FileNotFoundError):
-        return (f"探测失败：ffmpeg 已不在（{path}）"
-                "—— 可能是杀毒软件隔离或临时目录被清理，"
-                "请点「功能设置 → 重新检测」。")
+        return f"探测失败：ffmpeg 已不在（{path}），请点「功能设置 → 重新检测」。"
     if code == 5 or isinstance(exc, PermissionError):
         return f"探测失败：无权限运行 ffmpeg（{path}），请点「功能设置 → 重新检测」。"
     if code in (193, 216):
         return (f"探测失败：ffmpeg 无法运行（{path}）"
-                "—— 文件损坏或架构不符，建议重新安装本软件。")
+                "—— 文件损坏或架构不符，请检查 FFmpeg 安装。")
     if code == 206:
         return f"探测失败：ffmpeg 路径过长（{path}），请换到更短的目录。"
     return f"探测失败：{exc}（ffmpeg：{path}）"

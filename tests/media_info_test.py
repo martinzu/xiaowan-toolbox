@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""媒体信息页测试：字段解析 / 推导 / 文本输出 / 页面接线。
+"""媒体信息页测试：字段解析 / 推导 / 文本输出。
 
 这一页的核心风险不是"画得好不好看"，而是**推导出来的数字对不对**：
 老版 MediaInfo 的 0.865 画面比例、97% 流占比、4:2:0 色度抽样
@@ -15,9 +15,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from app.core.ffmpeg import MediaInfo, StreamInfo  # noqa: E402
-from app.ui.pages.media_info import (  # noqa: E402
-    CODEC_DISPLAY, INFO_EXTS, _codec_display, _fmt_bitrate, _fmt_duration,
-    _fmt_size, build_info_text, display_width, pad_label)
+from app.core.services import (  # noqa: E402
+    _codec_display, _display_width, _fmt_bitrate, _fmt_duration_ms,
+    _fmt_size_iec, _pad_label, build_info_text)
+from app.core.utils import AUDIO_EXTS, VIDEO_EXTS  # noqa: E402
 
 PASS, FAIL = [], []
 
@@ -113,19 +114,19 @@ def main() -> int:
           info.stream_bytes(StreamInfo(bit_rate=0, duration=31.0)) == 0)
 
     print("\n[8] 显示宽度对齐：中文算 2 格")
-    check("  '文件名' = 6", display_width("文件名") == 6, str(display_width("文件名")))
-    check("  'abc' = 3", display_width("abc") == 3)
-    check("  pad 到 10", display_width(pad_label("文件名")) == 10,
-          repr(pad_label("文件名")))
+    check("  '文件名' = 6", _display_width("文件名") == 6, str(_display_width("文件名")))
+    check("  'abc' = 3", _display_width("abc") == 3)
+    check("  pad 到 10", _display_width(_pad_label("文件名")) == 10,
+          repr(_pad_label("文件名")))
     # 半角括号只占 1 格：'音频(1)' = 2+2+1+1+1 = 7 格，需要再补 3 个空格。
     # 🔴 这里曾经用 ljust(10) —— 它按字符数补齐，'音频(1)' 是 6 个字符，
     # 补 4 个空格后显示宽度变成 11 格，整块右移一格。
-    check("  '音频(1)' = 7 格", display_width("音频(1)") == 7,
-          str(display_width("音频(1)")))
-    check("  '音频(1)' 补齐到 10 格", display_width(pad_label("音频(1)")) == 10,
-          repr(pad_label("音频(1)")))
+    check("  '音频(1)' = 7 格", _display_width("音频(1)") == 7,
+          str(_display_width("音频(1)")))
+    check("  '音频(1)' 补齐到 10 格", _display_width(_pad_label("音频(1)")) == 10,
+          repr(_pad_label("音频(1)")))
     check("  标签宽度一致",
-          {display_width(pad_label(x)) for x in
+          {_display_width(_pad_label(x)) for x in
            ("文件名", "总码率", "音频(1)", "视频(1)")} == {10})
 
     print("\n[9] 数字格式化")
@@ -135,14 +136,14 @@ def main() -> int:
           _fmt_bitrate(48000))
     check("  0 返回空", _fmt_bitrate(0) == "")
     check("  31.208 → 31 s 208 ms",
-          _fmt_duration(31.208) == "31 s 208 ms", _fmt_duration(31.208))
+          _fmt_duration_ms(31.208) == "31 s 208 ms", _fmt_duration_ms(31.208))
     check("  211.16 → 3 min 31 s 160 ms",
-          _fmt_duration(211.16) == "3 min 31 s 160 ms", _fmt_duration(211.16))
+          _fmt_duration_ms(211.16) == "3 min 31 s 160 ms", _fmt_duration_ms(211.16))
     check("  6.46MiB 用 KiB/MiB 单位（老版口径）",
-          _fmt_size(int(6.46 * 1048576)) == "6.46 MiB",
-          _fmt_size(int(6.46 * 1048576)))
+          _fmt_size_iec(int(6.46 * 1048576)) == "6.46 MiB",
+          _fmt_size_iec(int(6.46 * 1048576)))
     check("  _fmt_size 不用人类 KB",
-          "KB" not in _fmt_size(185 * 1024), _fmt_size(185 * 1024))
+          "KB" not in _fmt_size_iec(185 * 1024), _fmt_size_iec(185 * 1024))
 
     print("\n[10] 编码器显示名：h264 → AVC（老版写法）")
     check("  h264 → AVC", _codec_display("h264") == "AVC")
@@ -182,7 +183,7 @@ def main() -> int:
             print(f"      对齐异常: {l[:30]!r} 前缀={prefix!r}")
     check("  行首标签对齐（值从第 10 格开始）", ok_align,
           f"检查了 {len(labeled)} 行")
-    check("  结尾无多余空行", txt.endswith("\n") and not txt.endswith("\n\n"))
+    check("  结尾无多余空行", txt == txt.rstrip())
 
     print("\n[12] 纯音频（没有视频段）")
     aonly = MediaInfo(path=Path("b.flac"), duration=211.16,
@@ -199,8 +200,8 @@ def main() -> int:
     check("  FLAC 容器", "FLAC" in atxt)
 
     print("\n[13] 接受的文件类型（老版能读纯音频）")
-    check("  含视频扩展", ".mp4" in INFO_EXTS and ".mkv" in INFO_EXTS)
-    check("  含音频扩展", ".flac" in INFO_EXTS and ".mp3" in INFO_EXTS)
+    check("  含视频扩展", ".mp4" in VIDEO_EXTS and ".mkv" in VIDEO_EXTS)
+    check("  含音频扩展", ".flac" in AUDIO_EXTS and ".mp3" in AUDIO_EXTS)
 
     print("\n[14] 无数据时不瞎编")
     empty = MediaInfo(path=Path("x.mp4"))

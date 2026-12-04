@@ -20,7 +20,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -291,80 +290,6 @@ Dialogue: 0,0:00:00.00,0:00:02.00,Big,{txt}
     # 选中 2 条源音轨 → 新音轨是输出里的第 3 条（索引 2）
     check("追加音轨序号按选中数算（-c:a:2）", "-c:a:2" in args,
           str([a for a in args if a.startswith("-c:a")]))
-
-    print("\n[11b] UI 交互回归：点击勾选框/默认圈不能把面板搞坏")
-    # 🔴 用户实测 bug（2026-11-29）：拖入真实文件后点一下音轨复选框，
-    # 下拉菜单变成白色横条 / 整个白屏。
-    # 根因：_on_row_toggled 里调 _rebuild_panel()，把正在发信号的 QCheckBox
-    # 和它所在行 deleteLater 了 —— Qt 在信号处理中删除信号发出者。
-    # 这里直接测控件本体（不启整个 MainWindow，避免拖进无关依赖）。
-    from PySide6.QtCore import Qt as _Qt
-    from PySide6.QtTest import QTest
-    from PySide6.QtWidgets import QApplication, QPushButton, QWidget
-
-    from app.ui.pages.remux_tracks import TrackCombo, TrackItem
-    from app.ui.style import apply_theme
-
-    ui_app = QApplication.instance() or QApplication([])
-    apply_theme(ui_app, "light")
-    host = QWidget()
-    host.resize(600, 600)
-    combo = TrackCombo("音轨", show_default=True)
-    combo.setParent(host)
-    combo.move(20, 20)
-    combo.set_items([
-        TrackItem(index=0, main="AC3 · 立体声 · 48 kHz", meta="日语", is_default=True),
-        TrackItem(index=1, main="AC3 · 立体声 · 48 kHz", meta="国语"),
-        TrackItem(index=2, main="AC3 · 立体声 · 48 kHz", meta="粤语"),
-    ], "勾选的音轨会全部装进输出。")
-    host.show()
-    for _ in range(20):
-        ui_app.processEvents()
-
-    combo.showPopup()
-    for _ in range(20):
-        ui_app.processEvents()
-    panel = combo._panel
-    size_before = panel.size()
-    check("面板初始尺寸合理（不是 14px 白条）", size_before.height() > 150,
-          str(size_before))
-
-    QTest.mouseClick(combo._rows[1].chk, _Qt.MouseButton.LeftButton)
-    for _ in range(20):
-        ui_app.processEvents()
-    check("点击后第 2 条真的取消勾选", 1 not in combo._checked, str(combo._checked))
-    check("点击后面板尺寸没变（不是白条）", panel.size() == size_before,
-          f"{size_before} → {panel.size()}")
-    try:
-        states = [(r.item.index, r.chk.isChecked()) for r in combo._rows]
-        alive = True
-    except RuntimeError:
-        states, alive = [], False
-    check("点击后行对象仍然可用（没被 deleteLater）", alive, str(states))
-
-    QTest.mouseClick(combo._rows[1].chk, _Qt.MouseButton.LeftButton)
-    for _ in range(20):
-        ui_app.processEvents()
-    check("再点一次恢复勾选", 1 in combo._checked, str(combo._checked))
-
-    QTest.mouseClick(combo._rows[2].radio, _Qt.MouseButton.LeftButton)
-    for _ in range(20):
-        ui_app.processEvents()
-    check("点默认圈 → 默认轨变成第 3 条", combo._default == 2, str(combo._default))
-    check("点默认圈后面板尺寸没变", panel.size() == size_before, str(panel.size()))
-
-    btns = {b.text(): b for b in panel.findChildren(QPushButton)}
-    QTest.mouseClick(btns["全不选"], _Qt.MouseButton.LeftButton)
-    for _ in range(20):
-        ui_app.processEvents()
-    check("全不选后一条不剩", combo._checked == set(), str(combo._checked))
-    check("全不选后面板尺寸没变", panel.size() == size_before, str(panel.size()))
-    check("全不选后默认轨清空", combo._default is None, str(combo._default))
-    QTest.mouseClick(btns["全选"], _Qt.MouseButton.LeftButton)
-    for _ in range(20):
-        ui_app.processEvents()
-    check("全选后三条都回来", combo._checked == {0, 1, 2}, str(combo._checked))
-    host.close()
 
     print("\n[12] 音轨重编码 + 多条：同一套参数")
     dst = work / "recode.mkv"

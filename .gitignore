@@ -1,47 +1,32 @@
-# ---- 构建产物（体积大，不进仓库） ----
-build/
-build_*/
-dist/
-dist_*/
-installer_out/
-.buildenv/
+# 运行数据、环境与开发过程
+/data/
+/tmp/
 .venv/
 venv/
+.env
+.env.*
+!.env.example
 
-# ---- Python ----
+# Python
 __pycache__/
 *.py[cod]
 *.egg-info/
 .pytest_cache/
 
-# ---- 内置 ffmpeg（单个 80~100MB，请按 bin/README.md 自行放置） ----
-bin/*
-!bin/README.md
-
-# ---- 编辑器 / 系统 ----
+# 编辑器与系统
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
 desktop.ini
 
-# ---- 本地临时文件 ----
-# 🔴 不要写 `_*.py`：那会把 app/__init__.py 一起排除（曾因此丢过版本号文件）。
-# 只排除根目录下的临时脚本。
-_*.txt
-/_tmp*.py
-/_probe*.py
-crash.log
-
-# ---- mac 版内置 ffmpeg（每个 43~75MB，不进仓库；打包时放 bin_mac/） ----
-bin_mac/*
-!bin_mac/README.md
-
-# ---- mac 版离线 wheel（约 180MB，不进仓库；打包时由 fetch_mac_wheels.py 生成） ----
-wheels_mac/*.whl
-
-# ---- 开发期设计稿（HTML 原型 + 截图，不进仓库） ----
-_design/
-
-# ---- Docker 运行时挂载数据目录 ----
-data/
+# 旧版本生成的本地打包产物
+/build/
+/build_*/
+/dist/
+/dist_*/
+/installer_out/
+/.buildenv/
+/bin/
+/bin_mac/
+/wheels_mac/

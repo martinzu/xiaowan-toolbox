@@ -1,4 +1,4 @@
-"""纯 Python 轻量化信号/事件分发器（替代 PySide6 Signal，零外部依赖）。"""
+"""纯 Python 轻量化信号/事件分发器（零外部依赖）。"""
 
 from __future__ import annotations
 

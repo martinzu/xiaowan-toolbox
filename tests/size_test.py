@@ -71,16 +71,12 @@ ctx = FakeCtx()
 
 
 def run_task(task, timeout=600):
-    """同步跑完一个任务（不开 Qt 事件循环）。"""
+    """等待任务进入终态。"""
     from app.core.engine import QueueManager
-    from PySide6.QtCore import QCoreApplication
-
-    app = QCoreApplication.instance() or QCoreApplication([])
     mgr = QueueManager(lambda: env, lambda: ctx.config)
     mgr.add_many([task])
-    start = time.time()
-    while not task.is_finished and time.time() - start < timeout:
-        app.processEvents()
+    start = time.monotonic()
+    while not task.is_finished and time.monotonic() - start < timeout:
         time.sleep(0.05)
     if task.status != TaskStatus.DONE:
         # 失败时把真实报错打出来，别只给"编码失败，详情见日志"

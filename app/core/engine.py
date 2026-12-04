@@ -1,7 +1,7 @@
 """任务执行引擎。
 
 要点：
-* 每个任务跑在独立的 Python 线程里，通过 Qt 信号（跨线程自动排队）回主线程刷新界面；
+* 每个任务跑在独立的 Python 线程里，通过纯 Python 信号通知调用方；
 * ffmpeg 的 `-progress pipe:1` 输出在 stdout，逐行解析出进度/速度/剩余时间；
 * stderr 单独线程消费，避免管道写满造成死锁，同时保留最后若干行用于报错提示。
 """
@@ -21,7 +21,7 @@ from .commands import cleanup_passlogs
 from .events import Signal
 from .ffmpeg import FFmpegEnv
 from .task import Task, TaskStatus
-from .utils import ffmpeg_install_hint, is_windows, human_duration
+from .utils import ffmpeg_install_hint, human_duration, is_windows, unique_path
 
 CREATE_NO_WINDOW = 0x08000000 if is_windows() else 0
 
@@ -61,8 +61,7 @@ def _set_background_priority(proc) -> None:
 def _background_preexec():
     """POSIX 用：在 fork 之后、exec 之前把**子进程**的 nice 调高。
 
-    🔴 不能在父进程里 os.nice() —— 那会把整个 GUI 一起降级，
-    界面反而变卡。必须只在子进程里做。
+    🔴 不能在父进程里 os.nice() —— 那会把 Web 服务进程也一起降级。必须只在子进程里做。
     """
     if is_windows():
         return None
@@ -133,11 +132,11 @@ class _Canceled(Exception):
 class QueueManager:
     """队列调度 + 并发控制。"""
 
-    def __init__(self, env_provider, config, parent=None):
+    def __init__(self, env_provider, config):
         self._env_provider = env_provider          # callable -> FFmpegEnv
         self._config = config                      # callable -> AppConfig
         self._tasks: list[Task] = []
-        self._threads: dict[str, threading.Thread] = {}
+        self._active_outputs: dict[str, Path] = {}
         self._lock = threading.RLock()
         self._paused = False
 
@@ -263,22 +262,32 @@ class QueueManager:
         with self._lock:
             if self._paused:
                 return
-            while self.running_count() < limit:
+            while len(self._active_outputs) < limit:
+                reserved = set(self._active_outputs.values())
+                # 关闭覆盖时为任务分配独立产物。开启覆盖时同名任务依次执行。
                 nxt = next((t for t in self._tasks if t.status == TaskStatus.WAITING
-                            and not t.cancel_requested), None)
+                            and not t.cancel_requested
+                            and (not cfg.overwrite or t.dst.resolve() not in reserved)), None)
                 if nxt is None:
                     break
+                if not cfg.overwrite:
+                    dst = unique_path(nxt.dst, reserved)
+                    if dst != nxt.dst:
+                        for step in nxt.steps:
+                            if step.args and step.args[-1] == str(nxt.dst):
+                                step.args[-1] = str(dst)
+                        nxt.dst = dst
+                self._active_outputs[nxt.id] = nxt.dst.resolve()
                 nxt.status = TaskStatus.RUNNING
                 nxt.started = time.time()
                 nxt.message = "启动中…"
                 th = threading.Thread(target=self._run_task, args=(nxt,), daemon=True)
-                self._threads[nxt.id] = th
                 self.taskUpdated.emit(nxt.id)
                 th.start()
 
     def _on_task_finished(self, task: Task) -> None:
         with self._lock:
-            self._threads.pop(task.id, None)
+            self._active_outputs.pop(task.id, None)
         self.taskUpdated.emit(task.id)
         self._dispatch()
         if not any(t.is_active for t in self._tasks):
