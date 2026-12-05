@@ -375,6 +375,7 @@ class RemuxSubmitReq(BaseModel):
     subtitle_tracks: list[int] | None = None
     default_audio: int | None = None
     default_subtitle: int | None = None
+    default_external_subtitle: bool = False
 
 
 class SettingsUpdateReq(BaseModel):
@@ -864,6 +865,7 @@ def api_remux_submit(req: RemuxSubmitReq) -> dict[str, Any]:
                 subtitle_tracks=req.subtitle_tracks,
                 default_audio=req.default_audio,
                 default_subtitle=req.default_subtitle,
+                default_external_subtitle=req.default_external_subtitle,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

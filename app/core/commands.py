@@ -658,6 +658,7 @@ def build_remux_steps(
     default_audio: int | None = None,
     default_subtitle: int | None = None,
     subtitle_codecs: list[str] | None = None,
+    default_external_subtitle: bool = False,
 ) -> list[CommandStep]:
     """封装（不重编码）成另一个容器。
 
@@ -682,6 +683,8 @@ def build_remux_steps(
     """
     args = _base(env) + ["-i", str(src)]
     sub_files = subtitle_files or []
+    if default_external_subtitle and sub_files and subtitle_tracks is None and container == Container.MKV:
+        raise ValueError("需要先探测内嵌字幕轨，才能将外挂字幕设为默认")
     for sub in sub_files:
         args += ["-i", str(sub)]
 
@@ -901,19 +904,20 @@ def build_remux_steps(
             sub_codec = "mov_text"
         args += ["-c:s", sub_codec]
 
+    embedded_count = len(subtitle_tracks or [])
     if sub_files:
-        # 🔴 外挂字幕的语言元数据序号要偏移：输出里先排内嵌字幕，
-        # 外挂字幕从 len(subtitle_tracks) 开始。漏了会把语言打到别的轨上。
-        offset = len(subtitle_tracks or [])
+        # 外挂字幕排在所有保留的内嵌字幕之后。
         for i, _sub in enumerate(sub_files):
             if subtitle_langs and i < len(subtitle_langs) and subtitle_langs[i]:
-                args += [f"-metadata:s:s:{offset + i}",
+                args += [f"-metadata:s:s:{embedded_count + i}",
                          f"language={subtitle_langs[i]}"]
 
     # ---- 默认字幕 ----
-    # 序号同样是**输出里的字幕序号**（= subtitle_tracks 里的位置）。
-    # 外挂字幕永远排在内嵌之后，不参与默认（不同文件可能没有，会"打开没字幕"）。
-    if default_subtitle is not None and subtitle_tracks:
+    if default_external_subtitle and sub_files:
+        for out_i in range(embedded_count + len(sub_files)):
+            args += [f"-disposition:s:{out_i}",
+                     "+default" if out_i == embedded_count else "-default"]
+    elif default_subtitle is not None and subtitle_tracks:
         if default_subtitle not in subtitle_tracks:
             raise ValueError(
                 f"build_remux_steps: default_subtitle={default_subtitle} 不在 "

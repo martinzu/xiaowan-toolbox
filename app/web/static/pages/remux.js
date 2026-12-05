@@ -12,6 +12,7 @@ const local = {
   defaultAudio: null,
   defaultSubtitle: null,
   embedSubtitles: false,
+  defaultExternalSubtitle: false,
   faststart: true,
   coverMode: "none", // none | auto | fallback | drop
   fallbackCover: "",
@@ -51,6 +52,8 @@ export async function renderRemux(root, { goQueue } = {}) {
   const contMeta = caps.remux_containers.find((c) => c.key === local.container);
   const coverLevel = contMeta?.cover_support || "none";
   const isCopyAudio = local.audioCodec === "copy";
+  const reencodingAac = local.audioCodec === "aac" && local.audioTracks?.length &&
+    local.audioTracks.every((index) => firstInfo?.audios[index]?.codec_name === "aac");
 
   root.innerHTML = `
     <div class="page-header">
@@ -84,6 +87,10 @@ export async function renderRemux(root, { goQueue } = {}) {
           <label class="checkbox-row">
             <input type="checkbox" id="rmx-embed-sub" ${local.embedSubtitles ? "checked" : ""} />
             <span>自动嵌入同目录外挂字幕 (.srt/.ass/.vtt)</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="rmx-default-external-sub" ${local.defaultExternalSubtitle ? "checked" : ""} ${local.embedSubtitles ? "" : "disabled"} />
+            <span>优先将第一条外挂字幕设为默认</span>
           </label>
           <label class="checkbox-row">
             <input type="checkbox" id="rmx-faststart" ${local.faststart ? "checked" : ""} ${local.container !== "mp4" ? "disabled" : ""} />
@@ -147,6 +154,7 @@ export async function renderRemux(root, { goQueue } = {}) {
             </select>
           </label>
         </div>
+        ${reencodingAac ? `<div class="hint-box">所选音轨已经是 AAC。只调整字幕时，音轨编码可选「直接复制」。</div>` : ""}
       </div>
 
       <div class="card">
@@ -267,7 +275,12 @@ export async function renderRemux(root, { goQueue } = {}) {
   };
 
   document.getElementById("rmx-container").onchange = (e) => { local.container = e.target.value; renderRemux(root, { goQueue }); };
-  document.getElementById("rmx-embed-sub").onchange = (e) => { local.embedSubtitles = e.target.checked; };
+  const defaultExternalSubtitle = document.getElementById("rmx-default-external-sub");
+  document.getElementById("rmx-embed-sub").onchange = (e) => {
+    local.embedSubtitles = e.target.checked;
+    defaultExternalSubtitle.disabled = !local.embedSubtitles;
+  };
+  defaultExternalSubtitle.onchange = (e) => { local.defaultExternalSubtitle = e.target.checked; };
   document.getElementById("rmx-faststart").onchange = (e) => { local.faststart = e.target.checked; };
   document.getElementById("rmx-aud-codec").onchange = (e) => { local.audioCodec = e.target.value; renderRemux(root, { goQueue }); };
   document.getElementById("rmx-aud-br").onchange = (e) => { local.audioBitrate = Number(e.target.value); };
@@ -337,6 +350,7 @@ export async function renderRemux(root, { goQueue } = {}) {
         audio_sample_rate: local.audioSampleRate,
         audio_channels: local.audioChannels,
         embed_subtitles: local.embedSubtitles,
+        default_external_subtitle: local.embedSubtitles && local.defaultExternalSubtitle,
         faststart: local.faststart,
         auto_cover: local.coverMode === "auto",
         fallback_cover: (local.coverMode === "auto" || local.coverMode === "fallback") ? local.fallbackCover : "",

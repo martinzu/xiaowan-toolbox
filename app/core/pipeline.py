@@ -192,7 +192,8 @@ def build_remux_task(ctx, src: Path, info: MediaInfo | None,
                      audio_tracks: list[int] | None = None,
                      subtitle_tracks: list[int] | None = None,
                      default_audio: int | None = None,
-                     default_subtitle: int | None = None) -> Task:
+                     default_subtitle: int | None = None,
+                     default_external_subtitle: bool = False) -> Task:
     cfg = ctx.config
     if suffix is None:
         suffix = cfg.filename_suffix
@@ -218,11 +219,18 @@ def build_remux_task(ctx, src: Path, info: MediaInfo | None,
 
     # 被选中字幕的编码列表（后端要据此拒绝图形字幕 + 转码，见 commands.py）
     subtitle_codecs: list[str] = []
-    if subtitle_tracks is not None and info is not None:
-        subtitle_codecs = [
-            info.subtitles[idx].codec_name if 0 <= idx < len(info.subtitles) else ""
-            for idx in subtitle_tracks
-        ]
+    if info is not None and info.ok:
+        subtitle_count = len(info.subtitles)
+        if subtitle_tracks is None and sub_files and container == Container.MKV:
+            subtitle_tracks = list(range(subtitle_count))
+        if subtitle_tracks is not None:
+            selected_tracks = [idx for idx in subtitle_tracks if 0 <= idx < subtitle_count]
+            if default_subtitle in subtitle_tracks and default_subtitle not in selected_tracks:
+                default_subtitle = None
+            subtitle_tracks = selected_tracks
+            subtitle_codecs = [info.subtitles[idx].codec_name for idx in subtitle_tracks]
+    elif default_external_subtitle and sub_files and (subtitle_tracks or container == Container.MKV):
+        raise ValueError("需要先探测内嵌字幕轨，才能将外挂字幕设为默认")
     # 有额外音频时，输出长度由这个值决定（不能用 -shortest，见 commands.py）
     timeline = info.duration if (extra_audio is not None and info) else 0.0
 
@@ -245,6 +253,7 @@ def build_remux_task(ctx, src: Path, info: MediaInfo | None,
         default_audio=default_audio,
         default_subtitle=default_subtitle,
         subtitle_codecs=subtitle_codecs,
+        default_external_subtitle=default_external_subtitle,
     )
     return Task(kind=TaskKind.REMUX, src=src, dst=dst, steps=steps, info=info,
                 cover=cover, extra_audio=extra_audio)

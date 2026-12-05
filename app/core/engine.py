@@ -100,6 +100,8 @@ _ERR_HINTS = [
     (re.compile(r"moov atom not found", re.I), "MP4 文件不完整（缺少 moov），无法处理"),
     (re.compile(r"height not divisible by 2", re.I),
      "分辨率必须为偶数，请把缩放高度改为偶数"),
+    (re.compile(r"Unsupported channel layout", re.I),
+     "编码器不支持当前音轨的声道布局。仅调整字幕时，请在封装混流中将音轨编码设为「直接复制」。"),
     (re.compile(r"Conversion failed", re.I), "编码失败，详情见下方日志"),
     (re.compile(r"Invalid argument", re.I), "参数无效，可能源文件缺少可用音视频轨"),
 ]
