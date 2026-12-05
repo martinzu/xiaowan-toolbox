@@ -79,13 +79,11 @@ export async function renderRemux(root, { goQueue } = {}) {
             ${caps.remux_containers.map((c) => `<option value="${esc(c.key)}" ${local.container === c.key ? "selected" : ""}>${esc(c.name)} — ${esc(c.desc)}</option>`).join("")}
           </select>
         </label>
-        <div class="field" style="justify-content:center;">
+        <div class="checkbox-group checkbox-group-wide">
           <label class="checkbox-row">
             <input type="checkbox" id="rmx-embed-sub" ${local.embedSubtitles ? "checked" : ""} />
             <span>自动嵌入同目录外挂字幕 (.srt/.ass/.vtt)</span>
           </label>
-        </div>
-        <div class="field" style="justify-content:center;">
           <label class="checkbox-row">
             <input type="checkbox" id="rmx-faststart" ${local.faststart ? "checked" : ""} ${local.container !== "mp4" ? "disabled" : ""} />
             <span>MP4 Web 秒开 (faststart)</span>

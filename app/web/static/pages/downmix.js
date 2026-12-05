@@ -129,7 +129,7 @@ export async function renderDownmix(root, { goQueue } = {}) {
       </div>
 
       <div class="grid-3">
-        <div class="field" style="justify-content:center;">
+        <div class="checkbox-group">
           <label class="checkbox-row">
             <input type="checkbox" id="dmx-lfe-en" ${s.include_lfe ? "checked" : ""} />
             <span>混入低音炮 (LFE)</span>
@@ -143,7 +143,7 @@ export async function renderDownmix(root, { goQueue } = {}) {
           <span>低音炮增益：<strong id="dmx-lfe-v">${s.lfe_gain_db} dB</strong></span>
           <input type="range" id="dmx-lfe" min="-18" max="0" step="0.5" value="${s.lfe_gain_db}" ${s.include_lfe ? "" : "disabled"} />
         </label>
-        <div class="field" style="justify-content:center;">
+        <div class="checkbox-group">
           <label class="checkbox-row">
             <input type="checkbox" id="dmx-norm" ${s.normalize_loudness ? "checked" : ""} />
             <span>EBU R128 响度标准化 (${s.loudness_lufs} LUFS)</span>

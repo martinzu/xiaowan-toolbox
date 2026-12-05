@@ -89,8 +89,8 @@ export async function renderCompress(root, { goQueue } = {}) {
 
     <div class="action-bar">
       <div id="cmp-estimate-box" class="muted">选择文件后实时估算输出体积与可行性</div>
-      <div class="row-gap">
-        <select id="cmp-sample-sec" class="input" style="width:auto;">
+      <div class="row-gap action-controls">
+        <select id="cmp-sample-sec" style="width:auto;" aria-label="试压时长">
           ${caps.sample_seconds_options.map((sec) => `<option value="${sec}" ${local.sampleSeconds === sec ? "selected" : ""}>试压 ${sec} 秒</option>`).join("")}
         </select>
         <button class="btn btn-secondary" id="cmp-sample-btn" ${!local.paths.length ? "disabled" : ""}>试压一段看效果</button>
@@ -259,7 +259,7 @@ function renderPresetTab(caps, allPresets, activePreset, s, activeCodecMeta) {
             ${["64", "96", "128", "192", "256", "320"].map((b) => `<option value="${b}" ${Number(s.audio_bitrate_kbps) === Number(b) ? "selected" : ""}>${b} kbps</option>`).join("")}
           </select>
         </label>
-        <div class="field" style="justify-content:flex-end;">
+        <div class="checkbox-group">
           <label class="checkbox-row">
             <input type="checkbox" id="p-faststart" ${s.faststart ? "checked" : ""} />
             <span>Web 秒开 (faststart)</span>
@@ -291,7 +291,7 @@ function renderSizeTab(caps) {
           <span>目标文件大小</span>
           <div class="row-gap" style="flex-wrap:nowrap;">
             <input type="number" id="sz-value" class="input" min="0.1" step="1" value="${local.sizeTargetVal}" />
-            <select id="sz-unit" style="width:92px;">
+            <select id="sz-unit" style="width:92px;" aria-label="体积单位">
               <option value="kb" ${local.sizeUnit === "kb" ? "selected" : ""}>KB</option>
               <option value="mb" ${local.sizeUnit === "mb" ? "selected" : ""}>MB</option>
               <option value="gb" ${local.sizeUnit === "gb" ? "selected" : ""}>GB</option>
@@ -352,7 +352,7 @@ function renderSizeTab(caps) {
         </label>
       </div>
 
-      <div class="row-gap">
+      <div class="checkbox-group">
         <label class="checkbox-row">
           <input type="checkbox" id="sz-shrink" ${local.sizeAllowAudioShrink ? "checked" : ""} />
           <span>空间紧张时自动降低音频码率</span>

@@ -118,6 +118,8 @@ docker buildx build \
 
 Web 服务默认没有内置登录，适合部署在受信任的 NAS 网络内。
 
+界面主题默认跟随浏览器的系统配色偏好。在「功能设置」选择浅色或深色可立即预览，点击「保存设置」后保留选择。已有配置中的浅色或深色设置会继续生效，可改回「跟随系统设置」。
+
 ## 开发与测试
 
 服务入口为 `web_run.py`，运行依赖在 `requirements-web.txt`。`app/core/` 负责媒体业务，`app/web/server.py` 提供 HTTP API 和 `/ws`，`app/web/static/` 提供原生页面。开发流程、OrbStack Debian 入口及临时目录约定见 [AGENTS.md](AGENTS.md)。

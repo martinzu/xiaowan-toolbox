@@ -1,12 +1,22 @@
 import { api, esc, openFilePicker, refreshCapabilities, refreshSettings, state, toast } from "../api.js";
 
-export async function renderSettings(root, { applyTheme } = {}) {
-  if (!state.settings) await refreshSettings();
-  const cfg = state.settings;
-  const env = state.env;
+function renderEnvironment(env) {
   const envStatus = env?.ready ? "ffmpeg 已就绪"
     : env?.startup_error ? "ffmpeg 无法启动" : "未找到 ffmpeg";
   const envDetail = env?.version || env?.startup_error;
+  return `
+    <div class="hint-box ${env?.ready ? "ok" : "danger"}">
+      <div><strong>${envStatus}</strong></div>
+      ${envDetail ? `<div class="muted mono">${esc(envDetail)}</div>` : ""}
+      <div class="muted mono" style="margin-top:4px;">ffmpeg: ${esc(env?.ffmpeg || "—")} | ffprobe: ${esc(env?.ffprobe || "未找到（将使用 ffmpeg -i 兜底）")}</div>
+      <div class="muted mono" style="margin-top:2px;">NAS 挂载根目录: ${esc(env?.media_root || "—")}</div>
+    </div>
+  `;
+}
+
+export async function renderSettings(root, { applyTheme } = {}) {
+  if (!state.settings) await refreshSettings();
+  const cfg = state.settings;
 
   root.innerHTML = `
     <div class="page-header">
@@ -22,12 +32,7 @@ export async function renderSettings(root, { applyTheme } = {}) {
         <span>FFmpeg 运行环境</span>
         <button class="btn btn-secondary btn-sm" id="set-refresh-env">重新检测</button>
       </div>
-      <div class="hint-box ${env?.ready ? "ok" : "danger"}">
-        <div><strong>${envStatus}</strong></div>
-        ${envDetail ? `<div class="muted mono">${esc(envDetail)}</div>` : ""}
-        <div class="muted mono" style="margin-top:4px;">ffmpeg: ${esc(env?.ffmpeg || "—")} | ffprobe: ${esc(env?.ffprobe || "未找到（将使用 ffmpeg -i 兜底）")}</div>
-        <div class="muted mono" style="margin-top:2px;">NAS 挂载根目录: ${esc(env?.media_root || "—")}</div>
-      </div>
+      <div id="set-env-info">${renderEnvironment(state.env)}</div>
       <div class="grid-2">
         <label class="field">
           <span>自定义 ffmpeg 路径（留空 = 自动检测）</span>
@@ -61,7 +66,7 @@ export async function renderSettings(root, { applyTheme } = {}) {
           <span>输出文件名后缀（可选，如 _压缩）</span>
           <input type="text" id="set-suffix" class="input" value="${esc(cfg.filename_suffix)}" placeholder="留空表示不加后缀（同名自动加 _1）" />
         </label>
-        <div class="field" style="justify-content:flex-end;">
+        <div class="checkbox-group">
           <label class="checkbox-row">
             <input type="checkbox" id="set-overwrite" ${cfg.overwrite ? "checked" : ""} />
             <span>允许覆盖同名已有文件（关闭时自动追加 _1 / _2）</span>
@@ -82,11 +87,12 @@ export async function renderSettings(root, { applyTheme } = {}) {
         <label class="field">
           <span>界面主题</span>
           <select id="set-theme">
+            <option value="system">跟随系统设置</option>
             <option value="light" ${cfg.theme === "light" ? "selected" : ""}>浅色主题</option>
             <option value="dark" ${cfg.theme === "dark" ? "selected" : ""}>深色主题</option>
           </select>
         </label>
-        <div class="field" style="justify-content:flex-end;">
+        <div class="checkbox-group">
           <label class="checkbox-row">
             <input type="checkbox" id="set-bg" ${cfg.background_mode ? "checked" : ""} />
             <span>后台低优先级运行 (nice +10，不抢占 NAS 其它服务)</span>
@@ -96,7 +102,7 @@ export async function renderSettings(root, { applyTheme } = {}) {
     </div>
 
     <div class="card">
-      <div class="card-title">自定义预设备份与迁移（共 ${(cfg.custom_presets || []).length} 条）</div>
+      <div class="card-title"><span>自定义预设备份与迁移（共 <span id="set-preset-count">${(cfg.custom_presets || []).length}</span> 条）</span></div>
       <div class="row-gap">
         <a class="btn btn-secondary btn-sm" href="/api/presets/export" download="xiaowan-presets.json">导出预设 JSON</a>
         <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
@@ -106,6 +112,11 @@ export async function renderSettings(root, { applyTheme } = {}) {
       </div>
     </div>
   `;
+
+  const themeSelect = root.querySelector("#set-theme");
+  themeSelect.onchange = () => applyTheme?.(themeSelect.value);
+  const envInfo = root.querySelector("#set-env-info");
+  const presetCount = root.querySelector("#set-preset-count");
 
   document.getElementById("set-out-mode").onchange = (e) => {
     const isCustom = e.target.value === "custom";
@@ -125,14 +136,16 @@ export async function renderSettings(root, { applyTheme } = {}) {
       await api("/api/settings/refresh_env", { method: "POST" });
       await refreshCapabilities();
       await refreshSettings();
+      envInfo.innerHTML = renderEnvironment(state.env);
       toast("已重新检测 FFmpeg 环境与硬件编码器", "ok");
-      renderSettings(root, { applyTheme });
     } catch (err) {
       toast(err.message, "err");
     }
   };
 
-  document.getElementById("set-save-btn").onclick = async () => {
+  const saveButton = root.querySelector("#set-save-btn");
+  saveButton.onclick = async () => {
+    saveButton.disabled = true;
     try {
       const payload = {
         ffmpeg_path: document.getElementById("set-ffmpeg").value.trim(),
@@ -143,17 +156,19 @@ export async function renderSettings(root, { applyTheme } = {}) {
         overwrite: document.getElementById("set-overwrite").checked,
         concurrency: Number(document.getElementById("set-concurrency").value),
         background_mode: document.getElementById("set-bg").checked,
-        theme: document.getElementById("set-theme").value,
+        theme: themeSelect.value,
       };
       const res = await api("/api/settings", { method: "PUT", body: payload });
       state.settings = res.config;
       state.env = res.env;
-      applyTheme?.(res.config.theme);
+      if (state.currentPage !== "settings") applyTheme?.(res.config.theme);
+      envInfo.innerHTML = renderEnvironment(state.env);
       await refreshCapabilities();
       toast("设置已保存", "ok");
-      renderSettings(root, { applyTheme });
     } catch (err) {
       toast(err.message, "err");
+    } finally {
+      saveButton.disabled = false;
     }
   };
 
@@ -166,8 +181,9 @@ export async function renderSettings(root, { applyTheme } = {}) {
       const res = await api("/api/presets/import", { method: "POST", body: { payload: json } });
       await refreshCapabilities();
       await refreshSettings();
+      presetCount.textContent = (state.settings.custom_presets || []).length;
+      e.target.value = "";
       toast(`成功导入 ${res.imported} 条自定义预设${res.errors?.length ? `（跳过 ${res.errors.length} 条）` : ""}`, "ok");
-      renderSettings(root, { applyTheme });
     } catch (err) {
       toast(`导入失败：${err.message}`, "err");
     }

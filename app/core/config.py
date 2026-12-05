@@ -28,7 +28,7 @@ class AppConfig:
     background_mode: bool = False
 
     # 界面
-    theme: str = "light"
+    theme: str = "system"
     last_preset: str = "balanced"
     last_downmix_preset: str = "standard"
 
