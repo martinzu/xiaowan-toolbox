@@ -29,15 +29,16 @@ function initTracksFromFirstFile() {
   }
   const info = state.probeCache.get(local.paths[0]);
   if (!info || !info.ok) return;
+  // 封装接口按音轨和字幕各自的顺序选轨，label 仍显示文件内的流编号。
   if (local.audioTracks === null) {
-    local.audioTracks = info.audios.map((a) => a.index);
-    const defA = info.audios.find((a) => a.is_default);
-    local.defaultAudio = defA ? defA.index : (info.audios[0]?.index ?? null);
+    local.audioTracks = info.audios.map((_, index) => index);
+    const defA = info.audios.findIndex((a) => a.is_default);
+    local.defaultAudio = defA >= 0 ? defA : (local.audioTracks[0] ?? null);
   }
   if (local.subtitleTracks === null) {
-    local.subtitleTracks = info.subtitles.map((s) => s.index);
-    const defS = info.subtitles.find((s) => s.is_default);
-    local.defaultSubtitle = defS ? defS.index : null;
+    local.subtitleTracks = info.subtitles.map((_, index) => index);
+    const defS = info.subtitles.findIndex((s) => s.is_default);
+    local.defaultSubtitle = defS >= 0 ? defS : null;
   }
 }
 
@@ -97,17 +98,17 @@ export async function renderRemux(root, { goQueue } = {}) {
         <div class="card-title">音轨选择与音频处理</div>
         ${firstInfo?.audios?.length ? `
           <div style="display:flex;flex-direction:column;gap:6px;">
-            ${firstInfo.audios.map((a) => {
-              const checked = !local.audioTracks || local.audioTracks.includes(a.index);
-              const isDef = local.defaultAudio === a.index;
+            ${firstInfo.audios.map((a, index) => {
+              const checked = !local.audioTracks || local.audioTracks.includes(index);
+              const isDef = local.defaultAudio === index;
               return `
                 <div class="row-between" style="padding:4px 0;border-bottom:1px solid var(--border);">
                   <label class="checkbox-row">
-                    <input type="checkbox" class="rmx-aud-chk" value="${a.index}" ${checked ? "checked" : ""} />
+                    <input type="checkbox" class="rmx-aud-chk" value="${index}" ${checked ? "checked" : ""} />
                     <span>${esc(a.label)}</span>
                   </label>
                   <label class="checkbox-row muted">
-                    <input type="radio" name="rmx-def-aud" value="${a.index}" ${isDef ? "checked" : ""} ${!checked ? "disabled" : ""} />
+                    <input type="radio" name="rmx-def-aud" value="${index}" ${isDef ? "checked" : ""} ${!checked ? "disabled" : ""} />
                     <span>默认轨</span>
                   </label>
                 </div>
@@ -152,18 +153,18 @@ export async function renderRemux(root, { goQueue } = {}) {
         <div class="card-title">内嵌字幕轨挑选</div>
         ${firstInfo?.subtitles?.length ? `
           <div style="display:flex;flex-direction:column;gap:6px;">
-            ${firstInfo.subtitles.map((s) => {
+            ${firstInfo.subtitles.map((s, index) => {
               const incompatible = !s.is_text && local.container !== "mkv";
-              const checked = !incompatible && (!local.subtitleTracks || local.subtitleTracks.includes(s.index));
-              const isDef = local.defaultSubtitle === s.index;
+              const checked = !incompatible && (!local.subtitleTracks || local.subtitleTracks.includes(index));
+              const isDef = local.defaultSubtitle === index;
               return `
                 <div class="row-between" style="padding:4px 0;border-bottom:1px solid var(--border);">
                   <label class="checkbox-row ${incompatible ? "muted" : ""}">
-                    <input type="checkbox" class="rmx-sub-chk" value="${s.index}" ${checked ? "checked" : ""} ${incompatible ? "disabled" : ""} />
+                    <input type="checkbox" class="rmx-sub-chk" value="${index}" ${checked ? "checked" : ""} ${incompatible ? "disabled" : ""} />
                     <span>${esc(s.label)}${incompatible ? "（图形字幕无法封装进此容器，需选 MKV）" : ""}</span>
                   </label>
                   <label class="checkbox-row muted">
-                    <input type="radio" name="rmx-def-sub" value="${s.index}" ${isDef ? "checked" : ""} ${!checked ? "disabled" : ""} />
+                    <input type="radio" name="rmx-def-sub" value="${index}" ${isDef ? "checked" : ""} ${!checked ? "disabled" : ""} />
                     <span>默认轨</span>
                   </label>
                 </div>
@@ -324,6 +325,9 @@ export async function renderRemux(root, { goQueue } = {}) {
 
   document.getElementById("rmx-submit-btn").onclick = async () => {
     try {
+      const subtitleTracks = local.subtitleTracks?.filter((index) =>
+        local.container === "mkv" || firstInfo?.subtitles[index]?.is_text
+      ) ?? null;
       const body = {
         paths: local.paths,
         container: local.container,
@@ -341,9 +345,9 @@ export async function renderRemux(root, { goQueue } = {}) {
         extra_audio_replace: local.extraAudioReplace,
         extra_audio_fill: local.extraAudioFill,
         audio_tracks: local.audioTracks,
-        subtitle_tracks: local.subtitleTracks,
+        subtitle_tracks: subtitleTracks,
         default_audio: local.defaultAudio,
-        default_subtitle: local.defaultSubtitle,
+        default_subtitle: subtitleTracks?.includes(local.defaultSubtitle) ? local.defaultSubtitle : null,
       };
       const res = await api("/api/remux/submit", { method: "POST", body });
       toast(`已加入 ${res.created.length} 个封装任务`, "ok");

@@ -228,9 +228,10 @@ def build_remux_task(ctx, src: Path, info: MediaInfo | None,
     # 被选中字幕的编码列表（后端要据此拒绝图形字幕 + 转码，见 commands.py）
     subtitle_codecs: list[str] = []
     if subtitle_tracks is not None and info is not None:
-        for idx in subtitle_tracks:
-            codec = _stream_codec(info, "subtitle", idx)
-            subtitle_codecs.append(codec)
+        subtitle_codecs = [
+            info.subtitles[idx].codec_name if 0 <= idx < len(info.subtitles) else ""
+            for idx in subtitle_tracks
+        ]
     # 有额外音频时，输出长度由这个值决定（不能用 -shortest，见 commands.py）
     timeline = info.duration if (extra_audio is not None and info) else 0.0
 
