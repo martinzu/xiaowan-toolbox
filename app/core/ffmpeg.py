@@ -12,7 +12,8 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .utils import COVER_EXTS, SUB_EXTS, is_macos, is_windows
+from .utils import (COVER_EXTS, SUB_EXTS, clean_release_stem, is_macos,
+                    is_path_within, is_windows, safe_stem)
 
 CREATE_NO_WINDOW = 0x08000000 if is_windows() else 0
 
@@ -907,13 +908,17 @@ def probe(env: FFmpegEnv, path: Path) -> MediaInfo:
 
 
 def find_subtitles(path: Path) -> list[Path]:
-    """查找与视频同名的外挂字幕。"""
-    out: list[Path] = []
-    for ext in SUB_EXTS:
-        cand = path.with_suffix(ext)
-        if cand.exists():
-            out.append(cand)
-    return out
+    """查找同目录外挂字幕，优先完全同名，其次使用清理后的源文件名。"""
+    cleaned_stem = clean_release_stem(safe_stem(path))
+    for stem in dict.fromkeys((path.stem, cleaned_stem)):
+        matches = []
+        for ext in sorted(SUB_EXTS):
+            candidate = path.with_name(f"{stem}{ext}")
+            if candidate.is_file() and is_path_within(candidate, path.parent):
+                matches.append(candidate)
+        if matches:
+            return matches
+    return []
 
 
 def find_cover(path: Path) -> Path | None:

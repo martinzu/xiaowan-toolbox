@@ -11,7 +11,7 @@ from .commands import (build_compress_steps, build_downmix_steps,
                        build_merge_downmix_steps, build_remux_steps,
                        audio_ext_for, resolve_downmix_format,
                        subtitle_ext_for, _threads_for_one_job)
-from .ffmpeg import MediaInfo, StreamInfo
+from .ffmpeg import MediaInfo, StreamInfo, find_subtitles
 from .presets import (LOSSLESS_AUDIO_CODECS, VIDEO_CONTAINERS, Container,
                       DownmixSettings, VideoSettings, cover_support)
 from .task import Task, TaskKind
@@ -198,17 +198,8 @@ def build_remux_task(ctx, src: Path, info: MediaInfo | None,
         suffix = cfg.filename_suffix
     dst = make_output_path(cfg, src, container.value, suffix)
 
-    sub_files: list[Path] = []
-    sub_langs: list[str] = []
-    if embed_subtitles:
-        from .ffmpeg import find_subtitles
-        from .utils import SUB_EXTS
-        for cand in find_subtitles(src):
-            sub_files.append(cand)
-            sub_langs.append(_guess_lang(cand))
-        if not sub_files and info:
-            for i, st in enumerate(info.subtitles):
-                sub_langs.append(st.language or "")
+    sub_files = find_subtitles(src) if embed_subtitles else []
+    sub_langs = [_guess_lang(candidate) for candidate in sub_files]
 
     cover = resolve_cover(src, container, auto_cover=auto_cover,
                           fallback=fallback_cover,
