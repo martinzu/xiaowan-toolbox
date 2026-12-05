@@ -383,6 +383,7 @@ class SettingsUpdateReq(BaseModel):
     output_mode: str | None = None
     output_dir: str | None = None
     filename_suffix: str | None = None
+    filename_clean: bool | None = None
     overwrite: bool | None = None
     concurrency: int | None = None
     background_mode: bool | None = None

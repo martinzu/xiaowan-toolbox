@@ -149,6 +149,10 @@ function renderPresetTab(caps, allPresets, activePreset, s, activeCodecMeta) {
   const isCustom = activePreset?.is_custom;
   const isCopy = s.codec === "copy";
   const isWebm = s.container === "webm";
+  // VAAPI / QSV 没有 CRF（只有固定 QP）。这里把「恒定质量 CRF」置灰，
+  // 避免用户选出「界面说 CRF、实际跑 QP」的矛盾组合。
+  const crfBlocked = activeCodecMeta ? activeCodecMeta.crf_supported === false : false;
+  const crfReason = activeCodecMeta?.crf_reason || "";
   return `
     <div class="card">
       <div class="card-title">
@@ -188,12 +192,12 @@ function renderPresetTab(caps, allPresets, activePreset, s, activeCodecMeta) {
         <label class="field">
           <span>码率控制</span>
           <select id="p-rate-mode" ${isCopy || isWebm ? "disabled" : ""}>
-            <option value="crf" ${s.rate_mode === "crf" ? "selected" : ""}>恒定质量 CRF（推荐）</option>
+            <option value="crf" ${s.rate_mode === "crf" ? "selected" : ""} ${crfBlocked ? "disabled" : ""}>恒定质量 CRF（推荐）${crfBlocked ? "（当前编码器不支持）" : ""}</option>
             <option value="bitrate" ${s.rate_mode === "bitrate" ? "selected" : ""}>指定视频码率 (kbps)</option>
             <option value="2pass" ${s.rate_mode === "2pass" ? "selected" : ""}>两遍编码 (2-pass ABR)</option>
           </select>
         </label>
-        ${s.rate_mode === "crf" ? `
+        ${s.rate_mode === "crf" && !crfBlocked ? `
           <label class="field">
             <span>质量值 CRF（越小画质越好）：<strong id="p-crf-val">${s.crf}</strong></span>
             <input type="range" id="p-crf" min="10" max="45" step="0.5" value="${s.crf}" ${isCopy ? "disabled" : ""} />
@@ -204,6 +208,7 @@ function renderPresetTab(caps, allPresets, activePreset, s, activeCodecMeta) {
             <input type="number" id="p-bitrate" class="input" min="100" max="100000" step="100" value="${s.bitrate_kbps}" ${isCopy ? "disabled" : ""} />
           </label>
         `}
+        ${crfBlocked ? `<div class="hint-box" style="grid-column:1/-1;">${esc(crfReason)}</div>` : ""}
 
         <label class="field">
           <span>编码速度档</span>
@@ -391,6 +396,16 @@ function bindPresetTabEvents(root, caps, allPresets, activePreset, { goQueue }) 
 
   bind("p-codec", "codec", (v) => v, true);
   bind("p-rate-mode", "rate_mode", (v) => v, true);
+  // 兜底：编码器不支持 CRF（VAAPI / QSV）时，把已选中的 CRF 自动切到码率模式，
+  // 否则界面会停在「CRF 已置灰但仍被选中」的矛盾状态。
+  {
+    const meta = caps.codecs.find((c) => c.key === local.settings.codec);
+    if (meta && meta.crf_supported === false && local.settings.rate_mode === "crf") {
+      local.settings.rate_mode = "bitrate";
+      renderCompress(root, { goQueue });
+      return;
+    }
+  }
   const crfEl = document.getElementById("p-crf");
   if (crfEl) {
     crfEl.oninput = () => {

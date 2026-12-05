@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -205,3 +206,70 @@ def safe_stem(path: Path) -> str:
     bad = '<>:"/\\|?*\n\r\t'
     name = "".join("_" if c in bad else c for c in path.stem).strip()
     return name or "output"
+
+
+# --------------------------------------------------------------------------- #
+# 文件名清洗（Jellyfin / TRaSH 规范）
+# --------------------------------------------------------------------------- #
+
+#: 站点/发布组方括号标记：`[EZTVx.to]`、`[rarbg]`、`[TGx]`、`【字幕组】`
+_BRACKET_TAG = re.compile(r"[\[【(（][^\]】)）]{0,40}[\]】)）]")
+
+#: 尾部发布组：`-poke`、`-NTb`、`-FLUX`、`-RARBG`
+_RELEASE_GROUP = re.compile(r"-[A-Za-z0-9]{2,20}$")
+
+#: 常见画质/编码标记，Jellyfin 靠它们刮削，必须保留
+_KEEP_TOKENS = {
+    "2160p", "1080p", "1080i", "720p", "576p", "480p",
+    "web", "webrip", "web-dl", "webdl", "bluray", "blu-ray", "bdrip",
+    "hdtv", "dvdrip", "remux", "hdr", "hdr10", "dv", "dolby", "vision",
+    "x264", "x265", "h264", "h265", "hevc", "avc", "av1", "10bit", "8bit",
+    "aac", "ac3", "eac3", "dts", "truehd", "flac", "atmos", "ddp", "dd",
+    "proper", "repack", "extended", "uncut", "imax", "complete",
+}
+
+
+def clean_release_stem(stem: str) -> str:
+    """按 Jellyfin 命名规范清洗发布名。
+
+    只做「删噪声」，不动剧集结构 —— `SxxExx`、分辨率、编码、音轨标记
+    全部原样保留，否则 Jellyfin / Emby 会刮削失败。
+
+    处理顺序（顺序有讲究）：
+      1. 去掉方括号站点标记（`[EZTVx.to]`）—— 必须先做，否则里面的
+         点号会被后面的分隔符折叠规则搅乱
+      2. 去掉尾部 `-GROUP`
+      3. 折叠多余分隔符：`..` → `.`、`--` → `-`、`._` → `.`
+      4. 去掉首尾多余的点/横线/空格
+
+    例：
+      `mobland.s02e01.1080p.web.h264-poke[EZTVx.to]`
+        → `mobland.s02e01.1080p.web.h264`
+    """
+    text = (stem or "").strip()
+    if not text:
+        return stem
+
+    # 1. 方括号标记。整段是画质/编码标记时保留（如 `[1080p]`），否则删掉。
+    def _drop_bracket(m: re.Match[str]) -> str:
+        inner = m.group(0)[1:-1].strip().lower()
+        if inner in _KEEP_TOKENS:
+            return m.group(0)
+        return ""
+
+    text = _BRACKET_TAG.sub(_drop_bracket, text)
+
+    # 2. 尾部发布组。只在「前面还有内容」时删，避免把整个名字删空。
+    stripped = _RELEASE_GROUP.sub("", text)
+    if stripped.strip(" .-_"):
+        text = stripped
+
+    # 3. 折叠分隔符
+    text = re.sub(r"\.{2,}", ".", text)
+    text = re.sub(r"-{2,}", "-", text)
+    text = re.sub(r"\.{1,}(?=[-_.])|(?<=[-_.])\.{1,}", ".", text)
+    text = re.sub(r"[\s_]{2,}", " ", text)
+
+    # 4. 收尾
+    text = text.strip(" .-_")
+    return text or stem

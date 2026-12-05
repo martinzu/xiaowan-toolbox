@@ -17,7 +17,7 @@
 
 | 镜像版本 | Dockerfile | 基础系统 | 适用架构 | 硬件加速 |
 | --- | --- | --- | --- | --- |
-| **Intel 核显精简版** | `Dockerfile.intel` | Alpine (`python:3.12-alpine`) | `linux/amd64` | **Intel QSV / VAAPI**（内置 `intel-media-driver` + `libvpl`） |
+| **Intel 核显精简版**（需自行构建） | `Dockerfile.intel` | Alpine (`python:3.12-alpine`) | `linux/amd64` | **Intel QSV / VAAPI**（内置 `intel-media-driver` + `libvpl`） |
 | **Total 全量通用版** | `Dockerfile` | Debian (`python:3.12-slim-bookworm`) | `linux/amd64`, `linux/arm64` | **NVIDIA NVENC** / VAAPI / 软编 |
 
 两种镜像提供同一套 Web 功能。可用编码器依安装的 FFmpeg、设备及驱动而定，以「功能设置」中的检测结果为准。
@@ -31,7 +31,7 @@
 ```yaml
 services:
   xiaowan-toolbox:
-    image: mnday/xiaowan-toolbox:intel   # 全量/ARM/N卡用户可改为 mnday/xiaowan-toolbox:latest
+    image: mnday/xiaowan-toolbox:latest   # Intel 核显 QSV 请改为自建的 mnday/xiaowan-toolbox:intel
     container_name: xiaowan-toolbox
     restart: unless-stopped
     ports:
@@ -53,7 +53,7 @@ services:
 #### 方式二：Docker CLI
 
 ```bash
-# Intel 核显 NAS（x86_64）
+# Intel 核显 NAS（x86_64，需先按第 3 节自行构建 intel 镜像）
 docker run -d \
   --name xiaowan-toolbox \
   --restart unless-stopped \

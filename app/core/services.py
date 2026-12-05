@@ -101,6 +101,26 @@ def audio_compat_warning(container: str, audio_mode: str, info: MediaInfo | None
     )
 
 
+def _crf_supported(real_codec: str) -> bool:
+    """该编码器是否支持「恒定质量 CRF」这一码率控制模式。
+
+    VAAPI / QSV 没有 CRF：VAAPI 只有 `-rc_mode CQP`（固定 QP），QSV 只有
+    `-global_quality`（固定 QP 语义）。界面若还让用户选 CRF，实际跑的是 QP，
+    承诺和结果对不上 —— 体积预估也会按 CRF 模型算，偏差很大。
+    """
+    if not real_codec or real_codec in ("copy", "none"):
+        return True
+    return not (real_codec.endswith("_vaapi") or real_codec.endswith("_qsv"))
+
+
+def _crf_unsupported_reason(real_codec: str) -> str:
+    if _crf_supported(real_codec):
+        return ""
+    if real_codec.endswith("_vaapi"):
+        return "VAAPI 硬件编码没有 CRF，只有固定 QP；请改用「指定视频码率」"
+    return "Quick Sync 硬件编码没有 CRF，只有固定 QP；请改用「指定视频码率」"
+
+
 def codec_capabilities(env: FFmpegEnv | None) -> dict[str, Any]:
     """返回编码器能力矩阵，供 Web 前端渲染编码器下拉与门控提示。"""
     items = []
@@ -127,6 +147,11 @@ def codec_capabilities(env: FFmpegEnv | None) -> dict[str, Any]:
             "ten_bit_note": ten_bit_note(real) if key not in ("copy", "none") else "",
             "speed_supported": (key not in ("copy", "none")) and (not real.endswith("_qsv")) and (not real.endswith("_vaapi")),
             "tune_supported": real in ("libx264", "libx265"),
+            # 恒定质量（CRF）门控：VAAPI / QSV 没有 CRF 这个码率控制模式，
+            # 它们只有固定 QP（-rc_mode CQP / -global_quality）。界面若还让用户
+            # 选「CRF」，实际跑的是 QP，承诺和结果对不上（体积预估也会偏）。
+            "crf_supported": _crf_supported(real),
+            "crf_reason": _crf_unsupported_reason(real),
         })
 
     audio_opts = [{"key": k, "label": lbl} for k, lbl in AUDIO_CODEC_OPTIONS]

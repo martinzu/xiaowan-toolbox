@@ -232,6 +232,8 @@ html, body {
   cursor: pointer;
   font-weight: 600;
   font-size: 13px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .tab-btn.active {
   background: var(--surface);
@@ -252,6 +254,8 @@ html, body {
   justify-content: center;
   gap: 6px;
   transition: all 0.15s;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn-primary { background: var(--primary); color: #fff; }
@@ -469,8 +473,17 @@ html, body {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  min-width: 0;
 }
-.preset-chip-name { font-weight: 600; font-size: 13.5px; color: var(--text); }
+.preset-chip-name {
+  font-weight: 600;
+  font-size: 13.5px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
 .preset-tag {
   font-size: 11px;
   padding: 1px 6px;

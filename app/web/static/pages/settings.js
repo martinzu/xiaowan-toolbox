@@ -68,6 +68,10 @@ export async function renderSettings(root, { applyTheme } = {}) {
         </label>
         <div class="checkbox-group">
           <label class="checkbox-row">
+            <input type="checkbox" id="set-clean" ${cfg.filename_clean ? "checked" : ""} />
+            <span>按 Jellyfin 规范清洗文件名（去掉 [EZTVx.to]、-poke 等发布组标记）</span>
+          </label>
+          <label class="checkbox-row">
             <input type="checkbox" id="set-overwrite" ${cfg.overwrite ? "checked" : ""} />
             <span>允许覆盖同名已有文件（关闭时自动追加 _1 / _2）</span>
           </label>
@@ -153,6 +157,7 @@ export async function renderSettings(root, { applyTheme } = {}) {
         output_mode: document.getElementById("set-out-mode").value,
         output_dir: document.getElementById("set-out-dir").value.trim(),
         filename_suffix: document.getElementById("set-suffix").value,
+        filename_clean: document.getElementById("set-clean").checked,
         overwrite: document.getElementById("set-overwrite").checked,
         concurrency: Number(document.getElementById("set-concurrency").value),
         background_mode: document.getElementById("set-bg").checked,

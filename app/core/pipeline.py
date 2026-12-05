@@ -15,7 +15,7 @@ from .ffmpeg import MediaInfo, StreamInfo
 from .presets import (LOSSLESS_AUDIO_CODECS, VIDEO_CONTAINERS, Container,
                       DownmixSettings, VideoSettings, cover_support)
 from .task import Task, TaskKind
-from .utils import safe_stem, unique_path
+from .utils import clean_release_stem, safe_stem, unique_path
 
 
 def make_output_path(cfg, src: Path, ext: str, suffix: str = "",
@@ -27,6 +27,10 @@ def make_output_path(cfg, src: Path, ext: str, suffix: str = "",
     """
     outdir = cfg.resolved_output_dir(src)
     stem = safe_stem(Path(stem_override)) if stem_override else safe_stem(src)
+    # 文件名清洗（Jellyfin 规范）：剥掉 [EZTVx.to] / -poke 这类发布噪声。
+    # 放在 suffix 之前 —— 后缀是用户自己加的，不该被清洗规则动到。
+    if getattr(cfg, "filename_clean", False):
+        stem = clean_release_stem(stem)
     if suffix or force_suffix:
         stem = f"{stem}{suffix}"
     target = outdir / f"{stem}.{ext}"

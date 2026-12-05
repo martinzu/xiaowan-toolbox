@@ -19,6 +19,9 @@ class AppConfig:
     output_mode: str = "source"    # source = 与源文件同目录 / custom = 指定目录
     output_dir: str = ""           # 只在 custom 模式下使用；默认留空 = 与源文件同目录
     filename_suffix: str = ""      # 输出文件名后缀，如 "_压缩"
+    # 文件名清洗：按 Jellyfin / TRaSH 规范剥掉发布组标签、站点方括号等。
+    # 默认开启 —— 输出名要能被 Jellyfin / Emby 正确刮削。
+    filename_clean: bool = True
     overwrite: bool = False
 
     # 队列
