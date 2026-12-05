@@ -13,6 +13,7 @@ const local = {
   defaultSubtitle: null,
   embedSubtitles: false,
   defaultExternalSubtitle: false,
+  externalSubtitleLanguage: "",
   faststart: true,
   coverMode: "none", // none | auto | fallback | drop
   fallbackCover: "",
@@ -97,6 +98,16 @@ export async function renderRemux(root, { goQueue } = {}) {
             <span>MP4 Web 秒开 (faststart)</span>
           </label>
         </div>
+      </div>
+      <div class="grid-3">
+        <label class="field">
+          <span>未标记的外挂字幕语言</span>
+          <select id="rmx-external-sub-lang" ${local.embedSubtitles ? "" : "disabled"}>
+            <option value="" ${local.externalSubtitleLanguage === "" ? "selected" : ""}>不指定</option>
+            <option value="chi" ${local.externalSubtitleLanguage === "chi" ? "selected" : ""}>Chinese（中文）</option>
+            <option value="eng" ${local.externalSubtitleLanguage === "eng" ? "selected" : ""}>English（英语）</option>
+          </select>
+        </label>
       </div>
     </div>
 
@@ -276,11 +287,14 @@ export async function renderRemux(root, { goQueue } = {}) {
 
   document.getElementById("rmx-container").onchange = (e) => { local.container = e.target.value; renderRemux(root, { goQueue }); };
   const defaultExternalSubtitle = document.getElementById("rmx-default-external-sub");
+  const externalSubtitleLanguage = document.getElementById("rmx-external-sub-lang");
   document.getElementById("rmx-embed-sub").onchange = (e) => {
     local.embedSubtitles = e.target.checked;
     defaultExternalSubtitle.disabled = !local.embedSubtitles;
+    externalSubtitleLanguage.disabled = !local.embedSubtitles;
   };
   defaultExternalSubtitle.onchange = (e) => { local.defaultExternalSubtitle = e.target.checked; };
+  externalSubtitleLanguage.onchange = (e) => { local.externalSubtitleLanguage = e.target.value; };
   document.getElementById("rmx-faststart").onchange = (e) => { local.faststart = e.target.checked; };
   document.getElementById("rmx-aud-codec").onchange = (e) => { local.audioCodec = e.target.value; renderRemux(root, { goQueue }); };
   document.getElementById("rmx-aud-br").onchange = (e) => { local.audioBitrate = Number(e.target.value); };
@@ -351,6 +365,7 @@ export async function renderRemux(root, { goQueue } = {}) {
         audio_channels: local.audioChannels,
         embed_subtitles: local.embedSubtitles,
         default_external_subtitle: local.embedSubtitles && local.defaultExternalSubtitle,
+        external_subtitle_language: local.embedSubtitles ? local.externalSubtitleLanguage : "",
         faststart: local.faststart,
         auto_cover: local.coverMode === "auto",
         fallback_cover: (local.coverMode === "auto" || local.coverMode === "fallback") ? local.fallbackCover : "",

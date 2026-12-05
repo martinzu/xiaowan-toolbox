@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from dataclasses import asdict
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 import uuid
 
 from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
@@ -376,6 +376,7 @@ class RemuxSubmitReq(BaseModel):
     default_audio: int | None = None
     default_subtitle: int | None = None
     default_external_subtitle: bool = False
+    external_subtitle_language: Literal["", "chi", "eng"] = ""
 
 
 class SettingsUpdateReq(BaseModel):
@@ -866,6 +867,7 @@ def api_remux_submit(req: RemuxSubmitReq) -> dict[str, Any]:
                 default_audio=req.default_audio,
                 default_subtitle=req.default_subtitle,
                 default_external_subtitle=req.default_external_subtitle,
+                external_subtitle_language=req.external_subtitle_language,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

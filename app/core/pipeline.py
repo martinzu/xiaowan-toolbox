@@ -193,14 +193,15 @@ def build_remux_task(ctx, src: Path, info: MediaInfo | None,
                      subtitle_tracks: list[int] | None = None,
                      default_audio: int | None = None,
                      default_subtitle: int | None = None,
-                     default_external_subtitle: bool = False) -> Task:
+                     default_external_subtitle: bool = False,
+                     external_subtitle_language: str = "") -> Task:
     cfg = ctx.config
     if suffix is None:
         suffix = cfg.filename_suffix
     dst = make_output_path(cfg, src, container.value, suffix)
 
     sub_files = find_subtitles(src) if embed_subtitles else []
-    sub_langs = [_guess_lang(candidate) for candidate in sub_files]
+    sub_langs = [_guess_lang(candidate) or external_subtitle_language for candidate in sub_files]
 
     cover = resolve_cover(src, container, auto_cover=auto_cover,
                           fallback=fallback_cover,
@@ -229,8 +230,10 @@ def build_remux_task(ctx, src: Path, info: MediaInfo | None,
                 default_subtitle = None
             subtitle_tracks = selected_tracks
             subtitle_codecs = [info.subtitles[idx].codec_name for idx in subtitle_tracks]
-    elif default_external_subtitle and sub_files and (subtitle_tracks or container == Container.MKV):
-        raise ValueError("需要先探测内嵌字幕轨，才能将外挂字幕设为默认")
+    elif sub_files and (default_external_subtitle or external_subtitle_language) and (
+        subtitle_tracks or (subtitle_tracks is None and container == Container.MKV)
+    ):
+        raise ValueError("需要先探测内嵌字幕轨，才能设置外挂字幕的语言或默认轨")
     # 有额外音频时，输出长度由这个值决定（不能用 -shortest，见 commands.py）
     timeline = info.duration if (extra_audio is not None and info) else 0.0
 
