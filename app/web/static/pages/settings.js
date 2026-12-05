@@ -14,9 +14,10 @@ function renderEnvironment(env) {
   `;
 }
 
-export async function renderSettings(root, { applyTheme } = {}) {
+export async function renderSettings(root) {
   if (!state.settings) await refreshSettings();
   const cfg = state.settings;
+  const theme = window.xiaowanTheme;
 
   root.innerHTML = `
     <div class="page-header">
@@ -89,11 +90,11 @@ export async function renderSettings(root, { applyTheme } = {}) {
           </select>
         </label>
         <label class="field">
-          <span>界面主题</span>
+          <span>界面主题（当前浏览器）</span>
           <select id="set-theme">
             <option value="system">跟随系统设置</option>
-            <option value="light" ${cfg.theme === "light" ? "selected" : ""}>浅色主题</option>
-            <option value="dark" ${cfg.theme === "dark" ? "selected" : ""}>深色主题</option>
+            <option value="light" ${theme.preference === "light" ? "selected" : ""}>浅色主题</option>
+            <option value="dark" ${theme.preference === "dark" ? "selected" : ""}>深色主题</option>
           </select>
         </label>
         <div class="checkbox-group">
@@ -118,7 +119,7 @@ export async function renderSettings(root, { applyTheme } = {}) {
   `;
 
   const themeSelect = root.querySelector("#set-theme");
-  themeSelect.onchange = () => applyTheme?.(themeSelect.value);
+  themeSelect.onchange = () => theme.setPreference(themeSelect.value);
   const envInfo = root.querySelector("#set-env-info");
   const presetCount = root.querySelector("#set-preset-count");
 
@@ -161,12 +162,10 @@ export async function renderSettings(root, { applyTheme } = {}) {
         overwrite: document.getElementById("set-overwrite").checked,
         concurrency: Number(document.getElementById("set-concurrency").value),
         background_mode: document.getElementById("set-bg").checked,
-        theme: themeSelect.value,
       };
       const res = await api("/api/settings", { method: "PUT", body: payload });
       state.settings = res.config;
       state.env = res.env;
-      if (state.currentPage !== "settings") applyTheme?.(res.config.theme);
       envInfo.innerHTML = renderEnvironment(state.env);
       await refreshCapabilities();
       toast("设置已保存", "ok");

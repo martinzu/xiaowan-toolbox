@@ -17,18 +17,6 @@ import { renderSettings } from "./pages/settings.js";
 import { renderRemux } from "./pages/remux.js";
 import { enhanceSelects } from "./select.js";
 
-const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
-let themePreference = "system";
-
-function applyTheme(theme) {
-  themePreference = theme;
-  const mode = theme === "dark" || (theme !== "light" && systemTheme.matches) ? "dark" : "light";
-  document.documentElement.dataset.theme = mode;
-}
-
-applyTheme(themePreference);
-systemTheme.addEventListener("change", () => applyTheme(themePreference));
-
 function updateSidebarEnv() {
   const dot = document.getElementById("env-dot");
   const detail = document.getElementById("env-detail");
@@ -59,9 +47,6 @@ function updateQueueBadge() {
 }
 
 function navigate(page) {
-  if (state.currentPage === "settings" && page !== "settings") {
-    applyTheme(state.settings?.theme ?? "system");
-  }
   state.currentPage = page;
   document.querySelectorAll(".nav-item").forEach((b) => {
     b.classList.toggle("active", b.dataset.page === page);
@@ -94,7 +79,7 @@ function renderCurrentPage() {
       renderQueue(root);
       break;
     case "settings":
-      renderSettings(root, { applyTheme });
+      renderSettings(root);
       break;
   }
   // 页面渲染是异步的（部分页面先 await 探测/能力），等它落定后再升级下拉，
@@ -145,7 +130,6 @@ async function bootstrap() {
 
   try {
     await Promise.all([refreshSettings(), refreshCapabilities()]);
-    applyTheme(state.settings?.theme ?? "system");
     const tasksRes = await api("/api/tasks");
     state.queue = tasksRes;
     updateSidebarEnv();
