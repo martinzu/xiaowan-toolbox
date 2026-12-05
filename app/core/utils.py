@@ -217,6 +217,10 @@ _BRACKET_TAG = re.compile(r"[\[【(（][^\]】)）]{0,40}[\]】)）]")
 
 #: 尾部发布组：`-poke`、`-NTb`、`-FLUX`、`-RARBG`
 _RELEASE_GROUP = re.compile(r"-[A-Za-z0-9]{2,20}$")
+_DASHED_EPISODE_END = re.compile(
+    r"(?<![a-z0-9])s[0-9]+(?:[ ._-]*e[0-9]+)*[ ._]*-e[0-9]+$",
+    re.IGNORECASE | re.ASCII,
+)
 
 #: 常见画质/编码标记，Jellyfin 靠它们刮削，必须保留
 _KEEP_TOKENS = {
@@ -259,10 +263,11 @@ def clean_release_stem(stem: str) -> str:
 
     text = _BRACKET_TAG.sub(_drop_bracket, text)
 
-    # 2. 尾部发布组。只在「前面还有内容」时删，避免把整个名字删空。
-    stripped = _RELEASE_GROUP.sub("", text)
-    if stripped.strip(" .-_"):
-        text = stripped
+    # 2. 去掉尾部发布组，保留 S02-E01 这样的季集号。
+    if not _DASHED_EPISODE_END.search(text):
+        stripped = _RELEASE_GROUP.sub("", text)
+        if stripped.strip(" .-_"):
+            text = stripped
 
     # 3. 折叠分隔符
     text = re.sub(r"\.{2,}", ".", text)

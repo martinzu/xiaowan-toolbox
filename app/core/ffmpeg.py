@@ -7,12 +7,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .utils import (COVER_EXTS, SUB_EXTS, clean_release_stem, is_macos,
+from .utils import (COVER_EXTS, SUB_EXTS, VIDEO_EXTS, clean_release_stem, is_macos,
                     is_path_within, is_windows, safe_stem)
 
 CREATE_NO_WINDOW = 0x08000000 if is_windows() else 0
@@ -907,8 +908,28 @@ def probe(env: FFmpegEnv, path: Path) -> MediaInfo:
         return MediaInfo(path=path, error=_binary_failure_hint(env, exc))
 
 
+_EPISODE_TOKEN = re.compile(
+    r"(?<![a-z0-9])s([0-9]+)[ ._-]*e([0-9]+)(?![a-z0-9])",
+    re.IGNORECASE | re.ASCII,
+)
+_EPISODE_RANGE = re.compile(
+    r"(?:[ ._+&-]+e|[ ._]*-[ ._]*)[0-9]+(?![a-z0-9])",
+    re.IGNORECASE | re.ASCII,
+)
+
+
+def _episode_number(stem: str) -> tuple[int, int] | None:
+    matches = list(_EPISODE_TOKEN.finditer(stem))
+    if len(matches) != 1:
+        return None
+    match = matches[0]
+    if _EPISODE_RANGE.match(stem, match.end()):
+        return None
+    return int(match[1]), int(match[2])
+
+
 def find_subtitles(path: Path) -> list[Path]:
-    """查找同目录外挂字幕，优先完全同名，其次使用清理后的源文件名。"""
+    """查找同目录外挂字幕，依次按原名、清理后的文件名和唯一季集号匹配。"""
     cleaned_stem = clean_release_stem(safe_stem(path))
     for stem in dict.fromkeys((path.stem, cleaned_stem)):
         matches = []
@@ -918,7 +939,25 @@ def find_subtitles(path: Path) -> list[Path]:
                 matches.append(candidate)
         if matches:
             return matches
-    return []
+
+    episode = _episode_number(path.stem)
+    if episode is None or path.suffix.lower() not in VIDEO_EXTS:
+        return []
+
+    # 同一集有多个片源或多份字幕时，仅凭季集号无法判断该用哪一份。
+    matches = []
+    for candidate in path.parent.iterdir():
+        extension = candidate.suffix.lower()
+        if candidate == path or (extension not in VIDEO_EXTS and extension not in SUB_EXTS):
+            continue
+        if _episode_number(candidate.stem) != episode:
+            continue
+        if not candidate.is_file() or not is_path_within(candidate, path.parent):
+            continue
+        if extension in VIDEO_EXTS or matches:
+            return []
+        matches.append(candidate)
+    return matches
 
 
 def find_cover(path: Path) -> Path | None:
