@@ -516,9 +516,10 @@ _AUDIO_EXT_BY_CODEC = {
     "flac": ".flac", "opus": ".opus", "vorbis": ".ogg", "truehd": ".thd",
 }
 
-#: 文本字幕编码 → 统一转成 .srt
-_TEXT_SUB_CODECS = {"subrip", "srt", "ass", "ssa", "webvtt", "mov_text",
-                    "text", "microdvd", "jacosub", "sami", "realtext"}
+#: 支持识别的文本字幕编码。
+_ASS_SUB_CODECS = {"ass", "ssa"}
+_TEXT_SUB_CODECS = _ASS_SUB_CODECS | {"subrip", "srt", "webvtt", "mov_text",
+                                     "text", "microdvd", "jacosub", "sami", "realtext"}
 
 #: PGS 图形字幕。实测 `sup` muxer 只认 hdmv_pgs_subtitle，正好匹配。
 _PGS_CODECS = {"hdmv_pgs_subtitle"}
@@ -535,13 +536,16 @@ def audio_ext_for(codec: str) -> str:
 def subtitle_ext_for(codec: str) -> str:
     """字幕编码 → 抽出后的扩展名。
 
-    文本 → .srt（统一格式，最通用）
+    ASS / SSA → .ass（保留原样式）
+    其它文本 → .srt
     PGS  → .sup（专用容器，实测 sup muxer 只认 hdmv_pgs_subtitle）
     其它图形（DVD / DVB）→ .mkv（没有单独 muxer，Matroska 能装位图字幕）
     """
     name = (codec or "").lower()
     if name in _PGS_CODECS:
         return ".sup"
+    if name in _ASS_SUB_CODECS:
+        return ".ass"
     if name in _TEXT_SUB_CODECS:
         return ".srt"
     return ".mkv"
@@ -559,7 +563,7 @@ def build_extract_steps(
     stream_index: int,         # 源里的**绝对**流序号（ffprobe 的 index）
     codec: str = "",           # 源流编码名（决定扩展名/是否转容器）
 ) -> list[CommandStep]:
-    """从源里抽出一条流存成单独文件。一律 copy，不重编码。
+    """从源里抽出一条流存成单独文件。部分文本字幕转成 SRT。
 
     🔴 用**绝对流序号**而不是 `0:a:N` 这种同类序号：界面上勾的是
     "第几条音轨"，实现时统一换算成 ffprobe 的 index —— 视频/音频/字幕
@@ -574,12 +578,8 @@ def build_extract_steps(
     elif kind == "audio":
         args += ["-c:a", "copy", "-vn", "-sn"]
     elif kind == "subtitle":
-        if is_text_subtitle(codec):
-            # 文本字幕统一转 srt（ass/ssa/vtt 都能转，srt 最通用）
-            args += ["-c:s", "srt"]
-        else:
-            # 图形字幕原样 copy —— 位图不能转文字
-            args += ["-c:s", "copy"]
+        # 由目标扩展名决定是否转成 SRT，ASS 和图形字幕直接复制。
+        args += ["-c:s", "srt" if dst.suffix.lower() == ".srt" else "copy"]
         args += ["-vn", "-an"]
     else:
         raise ValueError(f"build_extract_steps: 未知的 kind={kind!r}")

@@ -31,10 +31,10 @@ export async function renderExtract(root, { goQueue } = {}) {
     <div class="page-header">
       <div>
         <h1>抽取拆分</h1>
-        <p>无损拆出画面、音轨与字幕流（PGS 自动抽为 .sup），或将音频转码为 MP3 / FLAC / AAC / WAV</p>
+        <p>拆出画面、音轨与字幕流，或将音频转码为 MP3 / FLAC / AAC / WAV</p>
       </div>
       <div class="tabs">
-        <button class="tab-btn ${local.mode === "streams" ? "active" : ""}" data-mode="streams">按流无损抽取</button>
+        <button class="tab-btn ${local.mode === "streams" ? "active" : ""}" data-mode="streams">按流抽取</button>
         <button class="tab-btn ${local.mode === "audio" ? "active" : ""}" data-mode="audio">音频提取与转码</button>
       </div>
     </div>
@@ -54,7 +54,7 @@ export async function renderExtract(root, { goQueue } = {}) {
 
     <div class="action-bar">
       <div class="muted">
-        ${local.mode === "streams" ? "每条勾选的流会单独输出一个文件（全 copy 不重编码）" : "音频输出命名与格式可在「功能设置」调整"}
+        ${local.mode === "streams" ? "每条流单独输出。ASS / SSA 保留样式，PGS 导出 SUP，其它文本字幕导出 SRT。" : "音频输出命名与格式可在「功能设置」调整"}
       </div>
       <button class="btn btn-primary" id="ext-submit-btn" ${!local.paths.length ? "disabled" : ""}>开始抽取并加入队列</button>
     </div>

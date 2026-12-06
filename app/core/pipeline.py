@@ -26,7 +26,7 @@ def make_output_path(cfg, src: Path, ext: str, suffix: str = "",
     stem_override 用于「多文件合并」：输出名不该沿用某一个输入文件的名字。
     """
     outdir = cfg.resolved_output_dir(src)
-    stem = safe_stem(Path(stem_override)) if stem_override else safe_stem(src)
+    stem = safe_stem(Path(f"{stem_override}.{ext}")) if stem_override else safe_stem(src)
     # 文件名清洗（Jellyfin 规范）：剥掉 [EZTVx.to] / -poke 这类发布噪声。
     # 放在 suffix 之前 —— 后缀是用户自己加的，不该被清洗规则动到。
     if getattr(cfg, "filename_clean", False):
@@ -144,8 +144,7 @@ def build_extract_tasks(ctx, src: Path, info: MediaInfo | None,
 def _stream_codec(info: MediaInfo | None, kind: str, stream_index: int) -> str:
     """从 MediaInfo 里捞某条流的编码名（拿不到就返回空串）。
 
-    拿不到时不猜：build_extract_steps 会按 kind 给安全的默认
-    （视频 copy、字幕转 srt、音频走 .mka）。
+    拿不到时不猜：抽取会采用默认容器（字幕 .mkv、音频 .mka）并复制原流。
     """
     if info is None:
         return ""
